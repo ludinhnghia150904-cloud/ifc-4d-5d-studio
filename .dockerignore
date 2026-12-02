@@ -1,0 +1,7 @@
+node/
+node_modules/
+.git/
+bim tc/output/
+*.bat
+*.log
+tmp_*

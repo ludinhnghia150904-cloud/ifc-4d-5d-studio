@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: ifc-4d-5d-studio
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLOUD_MODE
+        value: "1"

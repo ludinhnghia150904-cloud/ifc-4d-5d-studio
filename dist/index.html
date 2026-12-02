@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1f3a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>IFC 4D/5D Studio</title>
+    <script>
+      (function () {
+        var origFetch = window.fetch.bind(window);
+        var previewRemote = new URLSearchParams(location.search).get('previewLogin') === '1';
+        window.fetch = function (input, init) {
+          var tok = '';
+          try { tok = localStorage.getItem('ifc_auth_token') || ''; } catch (e) {}
+          if (!tok && !previewRemote) return origFetch(input, init);
+          var opts = Object.assign({}, init || {});
+          var headers = new Headers(opts.headers || {});
+          if (tok && !headers.has('X-Auth-Token')) headers.set('X-Auth-Token', tok);
+          if (previewRemote && !headers.has('X-Force-Remote')) headers.set('X-Force-Remote', '1');
+          opts.headers = headers;
+          return origFetch(input, opts);
+        };
+      })();
+    </script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BF-i8950.css?v=20261202e">
+    <link rel="stylesheet" href="/assets/interop.css?v=20261202e" />
+    <link rel="stylesheet" href="/assets/pro-features.css?v=20261202e" />
+    <script type="module" crossorigin src="/assets/index-DpSGBkly.js?v=20261202e"></script>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">IFC</span>
+          <div class="brand-text">
+            <strong>IFC 4D/5D Studio</strong>
+            <small>Mô hình · Bóc tách khối lượng · Tiến độ · Dự toán 5D</small>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <label class="file-label">
+            <span>Mở file .ifc</span>
+            <input id="file-input" type="file" accept=".ifc" />
+          </label>
+          <div class="toolbar">
+            <button id="btn-hide" type="button">Ẩn</button>
+            <button id="btn-show" type="button">Hiện</button>
+            <button id="btn-isolate" type="button">Cô lập</button>
+            <button id="btn-show-all" type="button">Hiện tất cả</button>
+            <input id="color-picker" type="color" value="#ff6b6b" title="Màu cho cấu kiện đang chọn" />
+            <button id="btn-apply-color" type="button">Đổi màu</button>
+            <button id="btn-clear-color" type="button">Trả màu gốc</button>
+          </div>
+          <div class="toolbar toolbar-session" title="Lưu và mở lại phiên làm việc (mô hình + tiến độ + cài đặt)">
+            <button id="btn-save-project" type="button">Lưu dự án</button>
+            <button id="btn-open-project" type="button">Tải dự án</button>
+            <button id="btn-export-session" type="button" title="Xuất phiên ra file .bimsession">Xuất phiên</button>
+            <label class="file-label file-label-session">
+              <span>Nhập phiên</span>
+              <input id="session-input" type="file" accept=".bimsession,.json" />
+            </label>
+          </div>
+        </div>
+      </header>
+
+      <div id="status" class="status" role="status">Chọn file .ifc để bắt đầu.</div>
+
+      <main class="layout">
+        <aside class="panel left-panel">
+          <section class="card">
+            <h2>Cây cấu kiện</h2>
+            <div id="tree" class="tree"></div>
+          </section>
+          <section class="card">
+            <h2>Danh sách cấu kiện</h2>
+            <div id="element-count" class="count"></div>
+            <div id="element-list" class="element-list"></div>
+          </section>
+        </aside>
+
+        <div class="main-workspace">
+          <section class="viewer-panel">
+            <div class="viewer-grid" id="viewer-grid">
+              <div class="viewer-card viewer-card-a">
+                <div id="viewer-a" class="viewer"></div>
+                <div class="viewer-badge">Tiến độ A</div>
+                <div id="viewer-a-status" class="viewer-status">Chưa có tiến độ</div>
+              </div>
+              <div class="viewer-card viewer-card-b">
+                <div id="viewer-b" class="viewer"></div>
+                <div class="viewer-badge viewer-badge-b">Tiến độ B</div>
+                <div id="viewer-b-status" class="viewer-status">Chưa có tiến độ so sánh</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="bottom-deck">
+            <section class="card card-4d">
+              <h2>Mô phỏng tiến độ 4D</h2>
+              <div class="schedule-controls">
+                <button id="btn-schedule-generate" type="button" class="btn btn-primary" disabled>Tạo tiến độ</button>
+                <button id="btn-schedule-play" type="button" class="btn" disabled>Phát</button>
+                <button id="btn-schedule-reset" type="button" class="btn" disabled>Về đầu</button>
+                <button id="btn-schedule-video" type="button" class="btn btn-accent" disabled>Xuất video</button>
+              </div>
+              <div class="schedule-import-row">
+                <label class="file-inline">
+                  Nhập tiến độ (.csv / .xlsx / .xml / .xer)
+                  <input id="schedule-import-a" type="file" accept=".csv,.xlsx,.xls,.xml,.xer" disabled />
+                </label>
+                <a class="template-link" href="/api/schedule/template" download>Tải file mẫu CSV</a>
+              </div>
+              <div id="schedule-source" class="schedule-source"></div>
+              <label class="sim-slider">
+                <span>Ngày mô phỏng: <strong id="sim-date-label">—</strong></span>
+                <input id="sim-date" type="range" min="0" max="0" value="0" step="1" disabled />
+              </label>
+              <label class="hide-unbuilt" title="Chế độ hiển thị cấu kiện chưa tới ngày thi công trong mô phỏng 4D">
+                <span>Chưa thi công:</span>
+                <select id="unbuilt-mode">
+                  <option value="hide">Ẩn cấu kiện</option>
+                  <option value="ghost">Làm mờ (Ghost)</option>
+                  <option value="show">Hiện toàn bộ</option>
+                </select>
+              </label>
+              <div class="schedule-legend">
+                <span><i class="legend-dot planned"></i><span id="legend-planned">Chưa thi công (đang ẩn)</span></span>
+                <span><i class="legend-dot active"></i>Đang thi công</span>
+                <span><i class="legend-dot done"></i>Đã thi công</span>
+              </div>
+              <div id="sim-info" class="sim-info"></div>
+
+              <div class="add-schedule-bar">
+                <label class="btn btn-accent add-schedule-btn">
+                  <span>+ Thêm tiến độ (.csv / .xlsx / .xml / .xer)</span>
+                  <input id="schedule-add-input" type="file" accept=".csv,.xlsx,.xls,.xml,.xer" disabled />
+                </label>
+              </div>
+              <div id="added-schedules" class="added-schedules"></div>
+
+              <div id="schedule" class="schedule"></div>
+            </section>
+
+            <section class="card card-5d">
+              <h2>Bóc tách khối lượng &amp; dự toán 5D</h2>
+              <div id="quantities" class="quantities"></div>
+              <div class="export-bar">
+                <button id="btn-preview" type="button" class="btn" disabled>Xem trước</button>
+                <button id="btn-export-xlsx" type="button" class="btn btn-primary" disabled>Xuất Excel</button>
+                <button id="btn-export-word" type="button" class="btn btn-accent" disabled>Xuất Word</button>
+              </div>
+            </section>
+          </section>
+        </div>
+
+        <aside class="panel right-panel">
+          <section class="card card-filter">
+            <h2>Bộ lọc</h2>
+            <label>IfcClass<select id="filter-class"></select></label>
+            <label>Storey<select id="filter-storey"></select></label>
+            <label>Type<select id="filter-type"></select></label>
+            <label>Tên / GlobalId<input id="filter-search" type="search" placeholder="Tìm kiếm…" /></label>
+          </section>
+
+          <section class="card card-props">
+            <h2>Thuộc tính cấu kiện</h2>
+            <div id="properties" class="properties"></div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <div id="preview-modal" class="modal" hidden>
+      <div class="modal-backdrop" data-preview-close></div>
+      <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-title">
+        <header class="modal-head">
+          <div>
+            <h2 id="preview-title">Xem trước báo cáo</h2>
+            <p id="preview-subtitle" class="hint"></p>
+          </div>
+          <button id="btn-close-preview" type="button" class="modal-close" aria-label="Đóng">×</button>
+        </header>
+        <div class="preview-tabs" role="tablist">
+          <button id="preview-tab-word" type="button" class="preview-tab active" data-preview="word">Word</button>
+          <button id="preview-tab-excel" type="button" class="preview-tab" data-preview="excel">Excel</button>
+        </div>
+        <div id="preview-body" class="preview-body"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/assets/interop.js?v=20261202e"></script>
+    <script type="module" src="/assets/pro-features.js?v=20261202e"></script>
+  </body>
+</html>

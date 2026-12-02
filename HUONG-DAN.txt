@@ -1,0 +1,62 @@
+IFC 4D/5D STUDIO - HƯỚNG DẪN SỬ DỤNG
+====================================
+
+1. GIẢI NÉN
+   - Giải nén toàn bộ file ZIP ra một thư mục (ví dụ: D:\IFC-4D-5D-Studio).
+   - Không chạy trực tiếp trong file ZIP.
+
+2. KHỞI ĐỘNG
+   - Nháy đúp file "Mo-App-IFC.bat".
+   - Chờ 2-3 giây, trình duyệt sẽ tự mở địa chỉ:
+     http://127.0.0.1:3000
+   - Nếu trình duyệt chưa mở, tự mở Chrome/Edge và nhập địa chỉ trên.
+
+3. SỬ DỤNG
+   - Bấm "Mở file .ifc" và chọn mô hình IFC.
+   - File mẫu có sẵn: bim tc\cong_trinh_mau.ifc
+   - Ứng dụng tự tính khối lượng, dự toán và lập tiến độ 4D.
+   - Mặc định chỉ 1 cửa sổ 3D; bấm "Mở 2 khung" (hoặc lập/nhập tiến độ B) mới hiện 2 cửa sổ so sánh.
+   - Nhập tiến độ từ file CSV/Excel bằng ô "Nhập tiến độ A/B" (cột Start, Finish, IfcStorey, IfcClass);
+     có thể tải file mẫu CSV ngay trong ứng dụng.
+   - Ô chọn cấu kiện chưa thi công (mặc định "Ẩn cấu kiện"): mô hình chỉ hiện phần
+     đã/đang thi công theo ngày mô phỏng; chọn "Làm mờ (Ghost)" để thấy vị trí
+     khối lượng chưa thi công dưới dạng bán trong suốt; "Hiện toàn bộ" hiện hết.
+   - "Truy vấn thông minh (AI / IFC)": hỏi bằng tiếng Việt (VD: "Có láp cột tầng 1", "Tổng thể tích bê tông"),
+     hệ thống tự tìm/đổi màu/cô lập cấu kiện phù hợp trong mô hình 3D.
+   - "Trao đổi lỗi BIM (BCF 2.1)": tạo issue kèm ảnh chụp khung nhìn, bình luận, xuất/nhập file .bcfzip,
+     bấm "Xem 3D" để nhảy tới vị trí lỗi.
+   - "Lưu dự án": lưu tiến độ, cài đặt và mô hình (IFC) vào trình duyệt; mở lại
+     trang là ứng dụng tự khôi phục phiên đang dở. "Tải dự án" để chủ động mở lại.
+   - "Xuất phiên": tải file .bimsession để sao lưu hoặc chuyển sang máy khác;
+     "Nhập phiên" để mở lại (nếu file IFC quá lớn thì chỉ cần mở lại đúng file .ifc).
+   - Có thể xem trước và xuất báo cáo Excel, Word, xuất video mô phỏng 4D.
+
+4. CHIA SẺ LINK CHO KỸ SƯ HIỆN TRƯỜNG XEM TRÊN ĐIỆN THOẠI
+   - Sau khi mở mô hình .ifc và lập tiến độ trên máy tính, bấm nút màu xanh lá
+     "📱 Chia sẻ điện thoại" ở góc trên bên phải.
+   - Cùng mạng Wi-Fi / LAN: bấm "Sao chép link" hoặc "Chép tin gửi Zalo" ở dòng
+     Link Wi-Fi nội bộ rồi gửi cho điện thoại bắt chung Wi-Fi.
+   - Kỹ sư ở ngoài công trường dùng 4G/5G (khác mạng): bấm nút "⚡ Bật link Internet 4G ngay"
+     ngay trong hộp thoại chia sẻ (hoặc nháy đúp file "Chia-Se-Internet.bat"), hệ thống sẽ
+     tạo đường link HTTPS bảo mật để điện thoại ở bất kỳ đâu mở xem trực tiếp.
+   - Điện thoại mở link sẽ tự vào "Chế độ Kỹ sư Hiện trường" (chỉ xem an toàn, không sửa dữ liệu,
+     giao diện 4 tab cảm ứng: 3D & 4D, Gantt, Dự toán, Chi tiết).
+
+5. DỮ LIỆU
+   - Mọi dữ liệu nằm trong thư mục "bim tc":
+     + uploads: file IFC đã tải lên
+      + data: đơn giá, tiến độ, phương pháp thi công, issue BCF (bcf_topics.json)
+     + output: báo cáo Excel, Word, JSON
+   - Có thể sao lưu hoặc chuyển cả thư mục "bim tc" sang máy khác.
+
+5. TẮT ỨNG DỤNG
+   - Đóng cửa sổ có tiêu đề "IFC Server" trong thanh tác vụ, hoặc
+   - Nháy đúp file "Tat-App-IFC.bat".
+
+6. LƯU Ý
+   - Bản Portable đã kèm Node.js trong thư mục "node", không cần cài thêm.
+   - Bản Gọn không kèm Node.js: cần cài Node.js 20 trở lên từ https://nodejs.org
+   - Windows có thể hiện cảnh báo SmartScreen với file .bat/.exe tải từ Internet.
+     Chọn "More info" -> "Run anyway" nếu bạn tin tưởng nguồn gửi.
+   - Ứng dụng chạy cục bộ trên máy, không gửi mô hình lên máy chủ nào.
+   - Nếu cổng 3000 đang bận, tắt ứng dụng khác đang dùng cổng này rồi chạy lại.

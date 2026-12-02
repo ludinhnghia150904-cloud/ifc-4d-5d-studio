@@ -1,0 +1,63 @@
+{
+  "don_vi_tien": "VNĐ",
+  "ghi_chu": "Đơn giá tham khảo theo hạng mục xây dựng dân dụng (có thể chỉnh sửa trực tiếp trên giao diện).",
+  "steelRatio": {
+    "IFCCOLUMN": 180,
+    "IFCBEAM": 200,
+    "IFCSLAB": 120,
+    "IFCFOOTING": 100,
+    "IFCSTAIR": 130,
+    "IFCROOF": 80,
+    "IFCWALL": 25
+  },
+  "items": [
+    {
+      "work": "Dao_dap_mong",
+      "unit": "m³",
+      "description": "Đào & đắp đất hố móng công trình",
+      "unitPrice": 165000
+    },
+    {
+      "work": "BT_cot_thep",
+      "unit": "m³",
+      "description": "Bê tông thương phẩm móng, cột, dầm, sàn, cầu thang, mái",
+      "unitPrice": 1650000
+    },
+    {
+      "work": "Van_khuon",
+      "unit": "m²",
+      "description": "Gia công, lắp dựng & tháo dỡ ván khuôn kết cấu BTCT",
+      "unitPrice": 220000
+    },
+    {
+      "work": "Thep",
+      "unit": "kg",
+      "description": "Gia công, lắp dựng cốt thép kết cấu (theo hệ số kg/m³)",
+      "unitPrice": 19500
+    },
+    {
+      "work": "Xay_tuong",
+      "unit": "m²",
+      "description": "Xây tường gạch (quy đổi theo diện tích)",
+      "unitPrice": 210000
+    },
+    {
+      "work": "Trat_son_hoan_thien",
+      "unit": "m²",
+      "description": "Trát vữa & bả sơn hoàn thiện tường",
+      "unitPrice": 145000
+    },
+    {
+      "work": "Lat_san",
+      "unit": "m²",
+      "description": "Cán nền & lát gạch hoàn thiện sàn",
+      "unitPrice": 320000
+    },
+    {
+      "work": "Cua",
+      "unit": "cái",
+      "description": "Cửa đi, cửa sổ hoàn thiện đồng bộ",
+      "unitPrice": 2850000
+    }
+  ]
+}

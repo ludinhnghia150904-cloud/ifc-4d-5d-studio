@@ -1,0 +1,13 @@
+node/
+node_modules/
+bim tc/output/
+bim tc/uploads/
+bim tc/data/shares/
+bim tc/data/users.json
+bim tc/data/bcf_topics.json
+bim tc/data/bcf_snapshots/
+bim tc/data/phuong_phap/
+bim tc/data/phuong_phap.json
+*.log
+*.bat
+tmp_*
