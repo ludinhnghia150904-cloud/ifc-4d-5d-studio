@@ -741,16 +741,57 @@ function mount5DProFeatures() {
         btnClose.addEventListener('click', ratesModal.close);
         ratesModal.foot.append(el('span', 'hint', norms.legalBasis || ''), btnClose, btnSaveCfg);
       } else if (activeEstTab === 'norms') {
+        const standards = norms.civilStandards || {};
+        const presetBar = el('div', 'est-price-tools');
+        presetBar.style.marginBottom = '10px';
+        presetBar.style.flexWrap = 'wrap';
+        const selStd = document.createElement('select');
+        selStd.style.minWidth = '340px';
+        for (const [sk, sv] of Object.entries(standards)) {
+          const opt = document.createElement('option');
+          opt.value = sk;
+          opt.textContent = sv.label;
+          selStd.appendChild(opt);
+        }
+        const btnApplyStd = el('button', 'btn-accent', '⚡ Áp mác chuẩn Nhà dân dụng');
+        btnApplyStd.type = 'button';
+        const stdDesc = el('span', 'hint', standards[selStd.value]?.description || 'Áp mã định mức & mác BT/vữa chuẩn TCVN 5574 + TT 12/2021 cho nhà dân dụng.');
+        selStd.addEventListener('change', () => {
+          stdDesc.textContent = standards[selStd.value]?.description || '';
+        });
+        presetBar.append(el('strong', '', 'Tiêu chuẩn áp dụng:'), selStd, btnApplyStd, stdDesc);
+
         const tbl = el('table', 'rates-table');
         const thead = el('thead');
         const hr = el('tr');
-        for (const h of ['Loại cấu kiện IFC', 'ĐM Công tác chính', 'ĐM Cốt thép (AG)', 'ĐM Ván khuôn (AF)']) {
+        for (const h of ['Loại cấu kiện IFC', 'Mác áp dụng', 'ĐM Công tác chính', 'ĐM Phụ (Lót móng / Tường ≤11cm / BT mái)', 'ĐM Cốt thép (AF.6)', 'ĐM Ván khuôn (AF.8)']) {
           hr.appendChild(el('th', '', h));
         }
         thead.appendChild(hr);
         const tbody = el('tbody');
         tbl.append(thead, tbody);
 
+        const getMacLabel = (ifcType) => {
+          const mp = mapping[ifcType] || {};
+          const mainMac = norms.norms?.[mp.main]?.mac || '';
+          const extras = [];
+          if (mp.leanConcrete && norms.norms?.[mp.leanConcrete]?.mac) extras.push(`Lót ${norms.norms[mp.leanConcrete].mac}`);
+          if (mp.thin && norms.norms?.[mp.thin]?.mac && norms.norms[mp.thin].mac !== mainMac) extras.push(`≤11cm: ${norms.norms[mp.thin].mac}`);
+          if (mp.plaster && norms.norms?.[mp.plaster]?.mac) extras.push(`Trát ${norms.norms[mp.plaster].mac}`);
+          if (mp.concrete && norms.norms?.[mp.concrete]?.mac) extras.push(`BT ${norms.norms[mp.concrete].mac}`);
+          return [mainMac, ...extras].filter(Boolean).join(' · ') || '—';
+        };
+
+        const resolveSecondarySlot = (ifcType) => {
+          if (ifcType === 'IFCFOOTING') return 'leanConcrete';
+          if (ifcType === 'IFCWALL' || ifcType === 'IFCWALLSTANDARDCASE') return 'thin';
+          if (ifcType === 'IFCROOF') return 'concrete';
+          if (ifcType === 'IFCSLAB') return 'tile';
+          if (ifcType === 'IFCREINFORCINGBAR') return 'd10_dai';
+          return '';
+        };
+
+        const macCells = new Map();
         const makeNormSel = (ifcType, slot) => {
           const sel = document.createElement('select');
           const empty = document.createElement('option');
@@ -760,7 +801,7 @@ function mount5DProFeatures() {
           for (const n of normList) {
             const opt = document.createElement('option');
             opt.value = n.code;
-            opt.textContent = `${n.code} — ${n.name} (${n.unit})`;
+            opt.textContent = `${n.code}${n.mac ? ` [${n.mac}]` : ''} — ${n.name} (${n.unit})`;
             if (mapping[ifcType]?.[slot] === n.code) opt.selected = true;
             sel.appendChild(opt);
           }
@@ -768,6 +809,8 @@ function mount5DProFeatures() {
             mapping[ifcType] ||= {};
             if (sel.value) mapping[ifcType][slot] = sel.value;
             else delete mapping[ifcType][slot];
+            const cell = macCells.get(ifcType);
+            if (cell) cell.textContent = getMacLabel(ifcType);
           });
           return sel;
         };
@@ -775,16 +818,50 @@ function mount5DProFeatures() {
         for (const tp of Object.keys(mapping)) {
           const tr = el('tr');
           tr.appendChild(el('td', '', tp));
+          const tdMac = el('td', '', getMacLabel(tp));
+          tdMac.style.fontWeight = '600';
+          tdMac.style.color = '#1d4ed8';
+          macCells.set(tp, tdMac);
           const td1 = el('td');
           td1.appendChild(makeNormSel(tp, 'main'));
+          const secSlot = resolveSecondarySlot(tp);
+          const tdSec = el('td');
+          if (secSlot) tdSec.appendChild(makeNormSel(tp, secSlot));
+          else tdSec.textContent = '—';
           const td2 = el('td');
           td2.appendChild(makeNormSel(tp, 'rebar'));
           const td3 = el('td');
           td3.appendChild(makeNormSel(tp, 'formwork'));
-          tr.append(td1, td2, td3);
+          tr.append(tdMac, td1, tdSec, td2, td3);
           tbody.appendChild(tr);
         }
-        pane.appendChild(tbl);
+        pane.append(presetBar, tbl);
+
+        btnApplyStd.addEventListener('click', async () => {
+          const std = standards[selStd.value];
+          if (!std?.mapping) return;
+          btnApplyStd.disabled = true;
+          try {
+            const nextMap = { ...mapping };
+            for (const [k, v] of Object.entries(std.mapping)) {
+              nextMap[k] = { ...v };
+            }
+            const resp = await fetch('/api/estimation/norms/mapping', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ifcMapping: nextMap }),
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.error || `HTTP ${resp.status}`);
+            await studio()?.recomputeQuantities?.();
+            studio()?.setStatus?.(`Đã áp chuẩn ${std.label} & tính lại dự toán cho toàn bộ cấu kiện.`);
+            await openRatesModal();
+          } catch (e) {
+            studio()?.setStatus?.(`Lỗi áp chuẩn nhà dân dụng: ${e.message}`, true);
+          } finally {
+            btnApplyStd.disabled = false;
+          }
+        });
 
         const btnSaveMap = el('button', 'btn-primary', 'Lưu Ánh xạ Định mức & Tính lại');
         btnSaveMap.type = 'button';
@@ -810,7 +887,7 @@ function mount5DProFeatures() {
         const btnClose = el('button', '', 'Đóng');
         btnClose.type = 'button';
         btnClose.addEventListener('click', ratesModal.close);
-        ratesModal.foot.append(el('span', 'hint', 'Chỉnh ánh xạ từ IfcClass sang mã hiệu AF/AG/AE/AK.'), btnClose, btnSaveMap);
+        ratesModal.foot.append(el('span', 'hint', 'Chuẩn nhà dân dụng: Móng/Cột/Dầm/Sàn M250 (B20), Lót móng M100 (B7.5), Xây/Trát VXM M75.'), btnClose, btnSaveMap);
       } else if (activeEstTab === 'prices') {
         const topTools = el('div', 'est-price-tools');
         const selReg = document.createElement('select');
@@ -1101,7 +1178,7 @@ function mount5DProFeatures() {
           el('td', '', d.ifcLabel || d.ifcType),
           el('td', '', d.name),
           el('td', '', d.storey || '—'),
-          el('td', '', d.mainCode || '—'),
+          el('td', '', d.mainMac ? `${d.mainCode} (${d.mainMac})` : (d.mainCode || '—')),
           el('td', '', decFmt.format(d.netVolume || 0)),
           el('td', '', decFmt.format(d.netArea || 0)),
           el('td', '', d.formworkM2 > 0 ? decFmt.format(d.formworkM2) : '—'),
@@ -1228,7 +1305,7 @@ function mount5DProFeatures() {
       const q = inSearch.value.trim().toLowerCase();
       const filtered = rows.filter((r) => {
         if (!matchGroup(r, grp)) return false;
-        if (q && !`${r.code} ${r.mo_ta} ${r.formulaNote || ''}`.toLowerCase().includes(q)) return false;
+        if (q && !`${r.code} ${r.mac || ''} ${r.mo_ta} ${r.formulaNote || ''}`.toLowerCase().includes(q)) return false;
         return true;
       });
 
@@ -1259,7 +1336,7 @@ function mount5DProFeatures() {
         tdNote.style.fontSize = '11px';
         tr.append(
           el('td', '', String(idx + 1)),
-          el('td', '', r.code || '—'),
+          el('td', '', r.mac ? `${r.code || '—'} · ${r.mac}` : (r.code || '—')),
           el('td', '', r.mo_ta || ''),
           el('td', '', r.don_vi || ''),
           el('td', 'num', decFmt.format(Number(r.khoi_luong) || 0)),

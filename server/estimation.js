@@ -135,6 +135,7 @@ export function computeUnitPriceBreakdown(norm, pricesData) {
 
   return {
     code: norm?.code || '',
+    mac: norm?.mac || '',
     name: norm?.name || '',
     unit: norm?.unit || '',
     dgVL: Math.round(vl.sum),
@@ -234,6 +235,7 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
       row = {
         code,
         group: norm.group || '',
+        mac: norm.mac || '',
         mo_ta: splitLabel ? `${norm.name} — [${splitLabel}]` : norm.name,
         don_vi: norm.unit,
         khoi_luong: 0,
@@ -374,7 +376,10 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
           continue;
         }
 
-        const mainCode = mp.main;
+        const mainCode =
+          tp === 'IFCROOF'
+            ? mp.concrete || (norms['AF.12424'] ? 'AF.12424' : mp.main)
+            : mp.main;
         const fwCode = mp.formwork;
         const storeySummary = [...sg.byStorey.entries()]
           .map(([k, v]) => `${k}: ${v.count} CK=${fmt3(v.vol)}m³`)
@@ -391,6 +396,21 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
             [tp],
             `${sg.spec} (${sg.count} CK)`
           );
+        }
+        // 1b. Bê tông lót móng M100 (B7.5) dày 10cm cho móng
+        if (tp === 'IFCFOOTING' && mp.leanConcrete && sg.netVolume > 0) {
+          const leanFootprint = sg.netArea > 0 ? sg.netArea * 0.3 : sg.netVolume / 0.45;
+          const leanVol = leanFootprint * 0.1;
+          if (leanVol > 0) {
+            pushWork(
+              mp.leanConcrete,
+              leanVol,
+              `${sg.spec} (${sg.count} CK): S đáy≈${fmt3(leanFootprint)} m² × 0,10m = ${fmt3(leanVol)} m³ [Lót móng M100]`,
+              true,
+              [tp],
+              `${sg.spec} (Lót M100)`
+            );
+          }
         }
         // 2. Đào đất móng (nếu là móng)
         if (tp === 'IFCFOOTING' && mp.earthwork && sg.netVolume > 0) {
@@ -449,7 +469,7 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
         }
       }
     } else if (wallTypes.includes(tp)) {
-      // Đo tường xây bằng thể tích m³ và tách riêng tường <= 10cm (AE.73110) và > 10cm (AE.73210)
+      // Đo tường xây bằng thể tích m³ và tách riêng tường <= 11cm (AE.22114) và > 11cm (AE.22214)
       const wallEls = elements.filter((e) => (e.ifcType || 'IFCUNKNOWN') === tp);
       let thinVol = 0, thinCnt = 0, thinSide = 0;
       let thickVol = 0, thickCnt = 0, thickSide = 0;
@@ -467,8 +487,8 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
           thickSide += sideArea;
         }
       }
-      const thinCode = mp.thin || (norms['AE.73110'] ? 'AE.73110' : mp.main);
-      const thickCode = mp.main || 'AE.73210';
+      const thinCode = mp.thin || (norms['AE.22114'] ? 'AE.22114' : mp.main);
+      const thickCode = mp.main || (norms['AE.22214'] ? 'AE.22214' : 'AE.73210');
       if (thinCode && thinVol > 0) {
         pushWork(
           thinCode,
@@ -610,6 +630,7 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
       ma: row.code,
       code: row.code,
       group: row.group,
+      mac: row.mac || bd.mac || '',
       mo_ta: row.mo_ta,
       don_vi: row.don_vi,
       khoi_luong: kl,
@@ -647,8 +668,9 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
 
     let mainCode = mp.main || '';
     if (isRoofTile && norms['AK.11200']) mainCode = 'AK.11200';
+    else if (tp === 'IFCROOF' && !isRoofTile) mainCode = mp.concrete || (norms['AF.12424'] ? 'AF.12424' : mp.main || '');
     else if (wallTypes.includes(tp)) {
-      mainCode = resolveWallThicknessM(el) <= 0.115 ? (mp.thin || 'AE.73110') : (mp.main || 'AE.73210');
+      mainCode = resolveWallThicknessM(el) <= 0.115 ? (mp.thin || 'AE.22114') : (mp.main || 'AE.22214');
     } else if (tp === 'IFCREINFORCINGBAR' || tp === 'IFCREINFORCINGMESH') {
       let d = Math.round(Number(el.diameterMm) || 0);
       if (!d) {
@@ -703,9 +725,16 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
     const formworkCost = bdFw && formwork100m2 > 0 ? Math.round(formwork100m2 * bdFw.unitPrice) : 0;
 
     let extraCost = 0;
-    if (tp === 'IFCFOOTING' && mp.earthwork && vol > 0) {
-      const bdEw = getBreakdown(mp.earthwork);
-      if (bdEw) extraCost += Math.round(vol * (Number(qf.earthworkFactor) || 1.35) * bdEw.unitPrice);
+    if (tp === 'IFCFOOTING' && vol > 0) {
+      if (mp.earthwork) {
+        const bdEw = getBreakdown(mp.earthwork);
+        if (bdEw) extraCost += Math.round(vol * (Number(qf.earthworkFactor) || 1.35) * bdEw.unitPrice);
+      }
+      if (mp.leanConcrete) {
+        const bdLean = getBreakdown(mp.leanConcrete);
+        const leanVolEl = area > 0 ? area * 0.3 * 0.1 : (vol / 0.45) * 0.1;
+        if (bdLean && leanVolEl > 0) extraCost += Math.round(leanVolEl * bdLean.unitPrice);
+      }
     }
     if (wallTypes.includes(tp) && vRes.val > 0) {
       const thickM = resolveWallThicknessM(el);
@@ -739,6 +768,7 @@ export function buildQtoAndBoq({ elements = [], normsData, pricesData, configDat
       ifcLabel: IFC_VI_LABELS[tp] || tp,
       storey: el.storey || '',
       mainCode,
+      mainMac: bdMain?.mac || '',
       mainName: bdMain?.name || tp,
       mainUnit,
       mainQty,

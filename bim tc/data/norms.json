@@ -1,452 +1,2118 @@
 {
-  "legalBasis": "Thông tư 12/2021/TT-BXD & Thông tư 09/2024/TT-BXD",
+  "legalBasis": "Thông tư 12/2021/TT-BXD, Thông tư 09/2024/TT-BXD & TCVN 5574:2018 (Tiêu chuẩn Nhà dân dụng)",
+  "civilStandards": {
+    "standard_2_4": {
+      "label": "Nhà dân dụng tiêu chuẩn (2–4 tầng) — BT M250 (B20), Lót M100, Vữa M75",
+      "description": "Áp dụng phổ biến theo TCVN 5574:2018: Lót móng M100 (B7.5), Móng/Cột/Dầm/Sàn/Cầu thang M250 (B20), Tường xây & Trát VXM M75.",
+      "mapping": {
+        "IFCFOOTING": {
+          "main": "AF.11214",
+          "leanConcrete": "AF.11111",
+          "rebar": "AF.61421",
+          "formwork": "AF.81111",
+          "earthwork": "AB.11411"
+        },
+        "IFCCOLUMN": {
+          "main": "AF.12214",
+          "rebar": "AF.61421",
+          "formwork": "AF.81121"
+        },
+        "IFCBEAM": {
+          "main": "AF.12314",
+          "rebar": "AF.61421",
+          "formwork": "AF.81131"
+        },
+        "IFCSLAB": {
+          "main": "AF.12414",
+          "rebar": "AF.61711",
+          "formwork": "AF.81141",
+          "tile": "AK.51212"
+        },
+        "IFCROOF": {
+          "main": "AK.11200",
+          "concrete": "AF.12424",
+          "rebar": "AF.61711",
+          "formwork": "AF.81145"
+        },
+        "IFCSTAIR": {
+          "main": "AF.12614",
+          "rebar": "AF.61421",
+          "formwork": "AF.81151"
+        },
+        "IFCMEMBER": {
+          "main": "AF.12314",
+          "rebar": "AF.61421",
+          "formwork": "AF.81131"
+        },
+        "IFCPLATE": {
+          "main": "AF.12414",
+          "rebar": "AF.61711",
+          "formwork": "AF.81141"
+        },
+        "IFCWALL": {
+          "main": "AE.22214",
+          "thin": "AE.22114",
+          "plaster": "AK.21223",
+          "paint": "AK.84112"
+        },
+        "IFCWALLSTANDARDCASE": {
+          "main": "AE.22214",
+          "thin": "AE.22114",
+          "plaster": "AK.21223",
+          "paint": "AK.84112"
+        }
+      }
+    },
+    "lowrise_1_2": {
+      "label": "Nhà dân dụng thấp tầng (1–2 tầng) — BT M200 (B15), Lót M100, Xây M50 / Trát M75",
+      "description": "Phù hợp nhà cấp 4, nhà 1–2 tầng tải trọng vừa: Lót móng M100 (B7.5), Móng/Cột/Dầm/Sàn/Cầu thang M200 (B15), Tường xây VXM M50, Trát VXM M75.",
+      "mapping": {
+        "IFCFOOTING": {
+          "main": "AF.11213",
+          "leanConcrete": "AF.11111",
+          "rebar": "AF.61421",
+          "formwork": "AF.81111",
+          "earthwork": "AB.11411"
+        },
+        "IFCCOLUMN": {
+          "main": "AF.12213",
+          "rebar": "AF.61421",
+          "formwork": "AF.81121"
+        },
+        "IFCBEAM": {
+          "main": "AF.12313",
+          "rebar": "AF.61421",
+          "formwork": "AF.81131"
+        },
+        "IFCSLAB": {
+          "main": "AF.12413",
+          "rebar": "AF.61711",
+          "formwork": "AF.81141",
+          "tile": "AK.51212"
+        },
+        "IFCROOF": {
+          "main": "AK.11200",
+          "concrete": "AF.12424",
+          "rebar": "AF.61711",
+          "formwork": "AF.81145"
+        },
+        "IFCSTAIR": {
+          "main": "AF.12613",
+          "rebar": "AF.61421",
+          "formwork": "AF.81151"
+        },
+        "IFCMEMBER": {
+          "main": "AF.12313",
+          "rebar": "AF.61421",
+          "formwork": "AF.81131"
+        },
+        "IFCPLATE": {
+          "main": "AF.12413",
+          "rebar": "AF.61711",
+          "formwork": "AF.81141"
+        },
+        "IFCWALL": {
+          "main": "AE.22213",
+          "thin": "AE.22113",
+          "plaster": "AK.21223",
+          "paint": "AK.84112"
+        },
+        "IFCWALLSTANDARDCASE": {
+          "main": "AE.22213",
+          "thin": "AE.22113",
+          "plaster": "AK.21223",
+          "paint": "AK.84112"
+        }
+      }
+    },
+    "townhouse_4_5": {
+      "label": "Nhà phố 4–5 tầng / nhịp lớn — Móng & Cột M300 (B22.5), Dầm/Sàn M250 (B20)",
+      "description": "Phù hợp nhà ống 4–5 tầng hoặc nền đất yếu, nhịp dầm > 5m: Lót M100, Móng & Cột M300 (B22.5), Dầm/Sàn M250 (B20), Tường & Trát VXM M75.",
+      "mapping": {
+        "IFCFOOTING": {
+          "main": "AF.11215",
+          "leanConcrete": "AF.11111",
+          "rebar": "AF.61421",
+          "formwork": "AF.81111",
+          "earthwork": "AB.11411"
+        },
+        "IFCCOLUMN": {
+          "main": "AF.12215",
+          "rebar": "AF.61421",
+          "formwork": "AF.81121"
+        },
+        "IFCBEAM": {
+          "main": "AF.12314",
+          "rebar": "AF.61421",
+          "formwork": "AF.81131"
+        },
+        "IFCSLAB": {
+          "main": "AF.12414",
+          "rebar": "AF.61711",
+          "formwork": "AF.81141",
+          "tile": "AK.51212"
+        },
+        "IFCROOF": {
+          "main": "AK.11200",
+          "concrete": "AF.12424",
+          "rebar": "AF.61711",
+          "formwork": "AF.81145"
+        },
+        "IFCSTAIR": {
+          "main": "AF.12614",
+          "rebar": "AF.61421",
+          "formwork": "AF.81151"
+        },
+        "IFCMEMBER": {
+          "main": "AF.12315",
+          "rebar": "AF.61421",
+          "formwork": "AF.81131"
+        },
+        "IFCPLATE": {
+          "main": "AF.12414",
+          "rebar": "AF.61711",
+          "formwork": "AF.81141"
+        },
+        "IFCWALL": {
+          "main": "AE.22214",
+          "thin": "AE.22114",
+          "plaster": "AK.21223",
+          "paint": "AK.84112"
+        },
+        "IFCWALLSTANDARDCASE": {
+          "main": "AE.22214",
+          "thin": "AE.22114",
+          "plaster": "AK.21223",
+          "paint": "AK.84112"
+        }
+      }
+    }
+  },
   "norms": {
     "AB.11411": {
       "code": "AB.11411",
       "group": "AB",
+      "mac": "Đất cấp II",
       "name": "Đào móng công trình bằng máy kết hợp thủ công, đất cấp II",
       "unit": "m³",
       "vl": [],
       "nc": [
-        { "id": "NC_BAC30", "name": "Nhân công bậc 3,0/7 (đất)", "unit": "công", "qty": 0.28 }
+        {
+          "id": "NC_BAC30",
+          "name": "Nhân công bậc 3,0/7 (đất)",
+          "unit": "công",
+          "qty": 0.28
+        }
       ],
       "m": [
-        { "id": "M_DAO_04", "name": "Máy đào 0,4 m³", "unit": "ca", "qty": 0.018 }
+        {
+          "id": "M_DAO_04",
+          "name": "Máy đào 0,4 m³",
+          "unit": "ca",
+          "qty": 0.018
+        }
       ]
     },
-    "AF.11112": {
-      "code": "AF.11112",
+    "AF.11111": {
+      "code": "AF.11111",
       "group": "AF",
-      "name": "Bê tông móng đá 1x2, M250",
+      "mac": "M100 (B7.5)",
+      "name": "Bê tông lót móng (chiều rộng ≤ 250cm), đá 1x2, M100 (B7.5)",
       "unit": "m³",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 325 },
-        { "id": "VL_CAT_VANG", "name": "Cát vàng xây dựng", "unit": "m³", "qty": 0.465 },
-        { "id": "VL_DA_1X2", "name": "Đá 1x2", "unit": "m³", "qty": 0.875 },
-        { "id": "VL_NUOC", "name": "Nước thi công", "unit": "lít", "qty": 185 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M100)",
+          "unit": "kg",
+          "qty": 187
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.558
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.917
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 180
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (bê tông)", "unit": "công", "qty": 1.05 }
+        {
+          "id": "NC_BAC30",
+          "name": "Nhân công bậc 3,0/7 (bê tông lót)",
+          "unit": "công",
+          "qty": 0.85
+        }
       ],
       "m": [
-        { "id": "M_TRON_250", "name": "Máy trộn bê tông 250L", "unit": "ca", "qty": 0.095 },
-        { "id": "M_DAM_DUI", "name": "Máy đầm dùi 1,5kW", "unit": "ca", "qty": 0.085 }
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.075
+        },
+        {
+          "id": "M_DAM_BAN",
+          "name": "Máy đầm bàn 1kW",
+          "unit": "ca",
+          "qty": 0.065
+        }
       ]
     },
-    "AF.12210": {
-      "code": "AF.12210",
+    "AF.11213": {
+      "code": "AF.11213",
       "group": "AF",
-      "name": "Bê tông cột tiết diện bất kỳ (đổ bằng máy trộn), đá 1x2, M300",
+      "mac": "M200 (B15)",
+      "name": "Bê tông móng (rộng ≤ 250cm), đá 1x2, M200 (B15)",
       "unit": "m³",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 385 },
-        { "id": "VL_CAT_VANG", "name": "Cát vàng xây dựng", "unit": "m³", "qty": 0.445 },
-        { "id": "VL_DA_1X2", "name": "Đá 1x2", "unit": "m³", "qty": 0.865 },
-        { "id": "VL_NUOC", "name": "Nước thi công", "unit": "lít", "qty": 190 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M200)",
+          "unit": "kg",
+          "qty": 262
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.531
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.867
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (bê tông)", "unit": "công", "qty": 1.65 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.05
+        }
       ],
       "m": [
-        { "id": "M_TRON_250", "name": "Máy trộn bê tông 250L", "unit": "ca", "qty": 0.11 },
-        { "id": "M_DAM_DUI", "name": "Máy đầm dùi 1,5kW", "unit": "ca", "qty": 0.12 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.045 }
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.085
+        }
       ]
     },
-    "AF.12310": {
-      "code": "AF.12310",
+    "AF.11214": {
+      "code": "AF.11214",
       "group": "AF",
-      "name": "Bê tông xà dầm, giằng (đổ bằng máy trộn), đá 1x2, M300",
+      "mac": "M250 (B20)",
+      "name": "Bê tông móng (rộng ≤ 250cm), đá 1x2, M250 (B20)",
       "unit": "m³",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 385 },
-        { "id": "VL_CAT_VANG", "name": "Cát vàng xây dựng", "unit": "m³", "qty": 0.445 },
-        { "id": "VL_DA_1X2", "name": "Đá 1x2", "unit": "m³", "qty": 0.865 },
-        { "id": "VL_NUOC", "name": "Nước thi công", "unit": "lít", "qty": 190 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (bê tông)", "unit": "công", "qty": 1.48 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.05
+        }
       ],
       "m": [
-        { "id": "M_TRON_250", "name": "Máy trộn bê tông 250L", "unit": "ca", "qty": 0.105 },
-        { "id": "M_DAM_DUI", "name": "Máy đầm dùi 1,5kW", "unit": "ca", "qty": 0.11 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.04 }
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.085
+        }
       ]
     },
-    "AF.36530": {
-      "code": "AF.36530",
+    "AF.11215": {
+      "code": "AF.11215",
       "group": "AF",
-      "name": "Bê tông sàn (đổ bằng bơm/máy), đá 1x2, M250",
+      "mac": "M300 (B22.5)",
+      "name": "Bê tông móng (rộng ≤ 250cm), đá 1x2, M300 (B22.5)",
       "unit": "m³",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 325 },
-        { "id": "VL_CAT_VANG", "name": "Cát vàng xây dựng", "unit": "m³", "qty": 0.465 },
-        { "id": "VL_DA_1X2", "name": "Đá 1x2", "unit": "m³", "qty": 0.875 },
-        { "id": "VL_NUOC", "name": "Nước thi công", "unit": "lít", "qty": 185 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M300)",
+          "unit": "kg",
+          "qty": 346
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.511
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.835
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (bê tông)", "unit": "công", "qty": 1.25 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.08
+        }
       ],
       "m": [
-        { "id": "M_TRON_250", "name": "Máy trộn bê tông 250L", "unit": "ca", "qty": 0.095 },
-        { "id": "M_DAM_BAN", "name": "Máy đầm bàn 1kW", "unit": "ca", "qty": 0.09 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.035 }
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.085
+        }
       ]
     },
-    "AF.12423": {
-      "code": "AF.12423",
+    "AF.12213": {
+      "code": "AF.12213",
       "group": "AF",
-      "name": "Bê tông mái bằng / mái dốc đá 1x2, M250",
+      "mac": "M200 (B15)",
+      "name": "Bê tông cột tiết diện nhà dân dụng (cao ≤ 28m), đá 1x2, M200 (B15)",
       "unit": "m³",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 325 },
-        { "id": "VL_CAT_VANG", "name": "Cát vàng xây dựng", "unit": "m³", "qty": 0.465 },
-        { "id": "VL_DA_1X2", "name": "Đá 1x2", "unit": "m³", "qty": 0.875 },
-        { "id": "VL_NUOC", "name": "Nước thi công", "unit": "lít", "qty": 185 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M200)",
+          "unit": "kg",
+          "qty": 262
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.531
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.867
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (bê tông)", "unit": "công", "qty": 1.45 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.65
+        }
       ],
       "m": [
-        { "id": "M_TRON_250", "name": "Máy trộn bê tông 250L", "unit": "ca", "qty": 0.1 },
-        { "id": "M_DAM_BAN", "name": "Máy đầm bàn 1kW", "unit": "ca", "qty": 0.095 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.04 }
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.12
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.045
+        }
       ]
     },
-    "AF.12512": {
-      "code": "AF.12512",
+    "AF.12214": {
+      "code": "AF.12214",
       "group": "AF",
-      "name": "Bê tông cầu thang đá 1x2, M250",
+      "mac": "M250 (B20)",
+      "name": "Bê tông cột tiết diện nhà dân dụng (cao ≤ 28m), đá 1x2, M250 (B20)",
       "unit": "m³",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 325 },
-        { "id": "VL_CAT_VANG", "name": "Cát vàng xây dựng", "unit": "m³", "qty": 0.465 },
-        { "id": "VL_DA_1X2", "name": "Đá 1x2", "unit": "m³", "qty": 0.875 },
-        { "id": "VL_NUOC", "name": "Nước thi công", "unit": "lít", "qty": 185 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (bê tông)", "unit": "công", "qty": 1.85 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.65
+        }
       ],
       "m": [
-        { "id": "M_TRON_250", "name": "Máy trộn bê tông 250L", "unit": "ca", "qty": 0.1 },
-        { "id": "M_DAM_DUI", "name": "Máy đầm dùi 1,5kW", "unit": "ca", "qty": 0.09 }
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.12
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.045
+        }
+      ]
+    },
+    "AF.12215": {
+      "code": "AF.12215",
+      "group": "AF",
+      "mac": "M300 (B22.5)",
+      "name": "Bê tông cột tiết diện nhà dân dụng (cao ≤ 28m), đá 1x2, M300 (B22.5)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M300)",
+          "unit": "kg",
+          "qty": 346
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.511
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.835
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.65
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.12
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.045
+        }
+      ]
+    },
+    "AF.12313": {
+      "code": "AF.12313",
+      "group": "AF",
+      "mac": "M200 (B15)",
+      "name": "Bê tông xà dầm, giằng nhà (cao ≤ 28m), đá 1x2, M200 (B15)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M200)",
+          "unit": "kg",
+          "qty": 262
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.531
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.867
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.48
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.105
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.04
+        }
+      ]
+    },
+    "AF.12314": {
+      "code": "AF.12314",
+      "group": "AF",
+      "mac": "M250 (B20)",
+      "name": "Bê tông xà dầm, giằng nhà (cao ≤ 28m), đá 1x2, M250 (B20)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.48
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.105
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.04
+        }
+      ]
+    },
+    "AF.12315": {
+      "code": "AF.12315",
+      "group": "AF",
+      "mac": "M300 (B22.5)",
+      "name": "Bê tông xà dầm, giằng nhà (cao ≤ 28m), đá 1x2, M300 (B22.5)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M300)",
+          "unit": "kg",
+          "qty": 346
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.511
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.835
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.48
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.105
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.04
+        }
+      ]
+    },
+    "AF.12413": {
+      "code": "AF.12413",
+      "group": "AF",
+      "mac": "M200 (B15)",
+      "name": "Bê tông sàn mái bằng (cao ≤ 28m), đá 1x2, M200 (B15)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M200)",
+          "unit": "kg",
+          "qty": 262
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.531
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.867
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.25
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_DAM_BAN",
+          "name": "Máy đầm bàn 1kW",
+          "unit": "ca",
+          "qty": 0.09
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.035
+        }
+      ]
+    },
+    "AF.12414": {
+      "code": "AF.12414",
+      "group": "AF",
+      "mac": "M250 (B20)",
+      "name": "Bê tông sàn mái bằng (cao ≤ 28m), đá 1x2, M250 (B20)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.25
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_DAM_BAN",
+          "name": "Máy đầm bàn 1kW",
+          "unit": "ca",
+          "qty": 0.09
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.035
+        }
+      ]
+    },
+    "AF.12415": {
+      "code": "AF.12415",
+      "group": "AF",
+      "mac": "M300 (B22.5)",
+      "name": "Bê tông sàn mái bằng (cao ≤ 28m), đá 1x2, M300 (B22.5)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M300)",
+          "unit": "kg",
+          "qty": 346
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.511
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.835
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.25
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_DAM_BAN",
+          "name": "Máy đầm bàn 1kW",
+          "unit": "ca",
+          "qty": 0.09
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.035
+        }
+      ]
+    },
+    "AF.12424": {
+      "code": "AF.12424",
+      "group": "AF",
+      "mac": "M250 (B20)",
+      "name": "Bê tông mái bằng / mái dốc BTCT, đá 1x2, M250 (B20)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.45
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.1
+        },
+        {
+          "id": "M_DAM_BAN",
+          "name": "Máy đầm bàn 1kW",
+          "unit": "ca",
+          "qty": 0.095
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.04
+        }
+      ]
+    },
+    "AF.12613": {
+      "code": "AF.12613",
+      "group": "AF",
+      "mac": "M200 (B15)",
+      "name": "Bê tông cầu thang thường đá 1x2, M200 (B15)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M200)",
+          "unit": "kg",
+          "qty": 262
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.531
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.867
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.85
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.1
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.09
+        }
+      ]
+    },
+    "AF.12614": {
+      "code": "AF.12614",
+      "group": "AF",
+      "mac": "M250 (B20)",
+      "name": "Bê tông cầu thang thường đá 1x2, M250 (B20)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.85
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.1
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.09
+        }
+      ]
+    },
+    "AF.12114": {
+      "code": "AF.12114",
+      "group": "AF",
+      "mac": "M250 (B20)",
+      "name": "Bê tông tường / vách BTCT, đá 1x2, M250 (B20)",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (M250)",
+          "unit": "kg",
+          "qty": 305
+        },
+        {
+          "id": "VL_CAT_VANG",
+          "name": "Cát vàng xây dựng",
+          "unit": "m³",
+          "qty": 0.522
+        },
+        {
+          "id": "VL_DA_1X2",
+          "name": "Đá 1x2",
+          "unit": "m³",
+          "qty": 0.851
+        },
+        {
+          "id": "VL_NUOC",
+          "name": "Nước thi công",
+          "unit": "lít",
+          "qty": 188
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (bê tông)",
+          "unit": "công",
+          "qty": 1.58
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_250",
+          "name": "Máy trộn bê tông 250L",
+          "unit": "ca",
+          "qty": 0.105
+        },
+        {
+          "id": "M_DAM_DUI",
+          "name": "Máy đầm dùi 1,5kW",
+          "unit": "ca",
+          "qty": 0.11
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.04
+        }
       ]
     },
     "AF.81111": {
       "code": "AF.81111",
       "group": "AF",
+      "mac": "Gỗ / Phủ phim",
       "name": "Ván khuôn móng (gỗ / phủ phim luân chuyển)",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_VAN_KHUON", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "qty": 18.5 },
-        { "id": "VL_DINH_DAY", "name": "Đinh, dây thép, chất chống dính", "unit": "kg", "qty": 12.0 }
+        {
+          "id": "VL_VAN_KHUON",
+          "name": "Ván khuôn gỗ / ván phủ phim (hao phí)",
+          "unit": "m²",
+          "qty": 18.5
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Đinh, dây thép, chất chống dính",
+          "unit": "kg",
+          "qty": 12
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)", "unit": "công", "qty": 22.5 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)",
+          "unit": "công",
+          "qty": 22.5
+        }
       ],
       "m": [
-        { "id": "M_CUA_GO", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "qty": 0.45 }
+        {
+          "id": "M_CUA_GO",
+          "name": "Máy cưa đĩa cầm tay",
+          "unit": "ca",
+          "qty": 0.45
+        }
       ]
     },
     "AF.81121": {
       "code": "AF.81121",
       "group": "AF",
+      "mac": "Gỗ / Phủ phim",
       "name": "Ván khuôn cột, trụ kết cấu",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_VAN_KHUON", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "qty": 19.8 },
-        { "id": "VL_DINH_DAY", "name": "Đinh, dây thép, chất chống dính", "unit": "kg", "qty": 14.5 }
+        {
+          "id": "VL_VAN_KHUON",
+          "name": "Ván khuôn gỗ / ván phủ phim (hao phí)",
+          "unit": "m²",
+          "qty": 19.8
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Đinh, dây thép, chất chống dính",
+          "unit": "kg",
+          "qty": 14.5
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)", "unit": "công", "qty": 29.0 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)",
+          "unit": "công",
+          "qty": 29
+        }
       ],
       "m": [
-        { "id": "M_CUA_GO", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "qty": 0.55 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.3 }
+        {
+          "id": "M_CUA_GO",
+          "name": "Máy cưa đĩa cầm tay",
+          "unit": "ca",
+          "qty": 0.55
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.3
+        }
       ]
     },
     "AF.81131": {
       "code": "AF.81131",
       "group": "AF",
+      "mac": "Gỗ / Phủ phim",
       "name": "Ván khuôn dầm, giằng kết cấu",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_VAN_KHUON", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "qty": 21.0 },
-        { "id": "VL_DINH_DAY", "name": "Đinh, dây thép, chất chống dính", "unit": "kg", "qty": 15.0 }
+        {
+          "id": "VL_VAN_KHUON",
+          "name": "Ván khuôn gỗ / ván phủ phim (hao phí)",
+          "unit": "m²",
+          "qty": 21
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Đinh, dây thép, chất chống dính",
+          "unit": "kg",
+          "qty": 15
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)", "unit": "công", "qty": 33.5 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)",
+          "unit": "công",
+          "qty": 33.5
+        }
       ],
       "m": [
-        { "id": "M_CUA_GO", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "qty": 0.6 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.35 }
+        {
+          "id": "M_CUA_GO",
+          "name": "Máy cưa đĩa cầm tay",
+          "unit": "ca",
+          "qty": 0.6
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.35
+        }
       ]
     },
     "AF.81141": {
       "code": "AF.81141",
       "group": "AF",
+      "mac": "Gỗ / Phủ phim",
       "name": "Ván khuôn sàn",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_VAN_KHUON", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "qty": 19.5 },
-        { "id": "VL_DINH_DAY", "name": "Đinh, dây thép, chất chống dính", "unit": "kg", "qty": 13.5 }
+        {
+          "id": "VL_VAN_KHUON",
+          "name": "Ván khuôn gỗ / ván phủ phim (hao phí)",
+          "unit": "m²",
+          "qty": 19.5
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Đinh, dây thép, chất chống dính",
+          "unit": "kg",
+          "qty": 13.5
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)", "unit": "công", "qty": 28.5 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)",
+          "unit": "công",
+          "qty": 28.5
+        }
       ],
       "m": [
-        { "id": "M_CUA_GO", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "qty": 0.5 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.3 }
+        {
+          "id": "M_CUA_GO",
+          "name": "Máy cưa đĩa cầm tay",
+          "unit": "ca",
+          "qty": 0.5
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.3
+        }
       ]
     },
     "AF.81145": {
       "code": "AF.81145",
       "group": "AF",
+      "mac": "Gỗ / Phủ phim",
       "name": "Ván khuôn mái",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_VAN_KHUON", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "qty": 20.5 },
-        { "id": "VL_DINH_DAY", "name": "Đinh, dây thép, chất chống dính", "unit": "kg", "qty": 14.0 }
+        {
+          "id": "VL_VAN_KHUON",
+          "name": "Ván khuôn gỗ / ván phủ phim (hao phí)",
+          "unit": "m²",
+          "qty": 20.5
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Đinh, dây thép, chất chống dính",
+          "unit": "kg",
+          "qty": 14
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)", "unit": "công", "qty": 31.0 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)",
+          "unit": "công",
+          "qty": 31
+        }
       ],
       "m": [
-        { "id": "M_CUA_GO", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "qty": 0.55 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.35 }
+        {
+          "id": "M_CUA_GO",
+          "name": "Máy cưa đĩa cầm tay",
+          "unit": "ca",
+          "qty": 0.55
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.35
+        }
       ]
     },
     "AF.81151": {
       "code": "AF.81151",
       "group": "AF",
+      "mac": "Gỗ / Phủ phim",
       "name": "Ván khuôn cầu thang",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_VAN_KHUON", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "qty": 22.5 },
-        { "id": "VL_DINH_DAY", "name": "Đinh, dây thép, chất chống dính", "unit": "kg", "qty": 16.0 }
+        {
+          "id": "VL_VAN_KHUON",
+          "name": "Ván khuôn gỗ / ván phủ phim (hao phí)",
+          "unit": "m²",
+          "qty": 22.5
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Đinh, dây thép, chất chống dính",
+          "unit": "kg",
+          "qty": 16
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)", "unit": "công", "qty": 36.0 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (mộc/ván khuôn)",
+          "unit": "công",
+          "qty": 36
+        }
       ],
       "m": [
-        { "id": "M_CUA_GO", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "qty": 0.65 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.35 }
+        {
+          "id": "M_CUA_GO",
+          "name": "Máy cưa đĩa cầm tay",
+          "unit": "ca",
+          "qty": 0.65
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.35
+        }
       ]
     },
     "AF.61411": {
       "code": "AF.61411",
       "group": "AF",
-      "name": "Cốt thép đai / thép tròn d ≤ 10mm (Ø6)",
+      "mac": "CB240-T (Ø ≤ 10)",
+      "name": "Cốt thép đai / thép tròn d ≤ 10mm (CB240-T)",
       "unit": "tấn",
       "vl": [
-        { "id": "VL_THEP_XD", "name": "Thép cuộn/thanh d ≤ 10mm", "unit": "kg", "qty": 1005 },
-        { "id": "VL_DINH_DAY", "name": "Dây thép buộc 1mm", "unit": "kg", "qty": 16.0 }
+        {
+          "id": "VL_THEP_XD",
+          "name": "Thép cuộn/thanh d ≤ 10mm",
+          "unit": "kg",
+          "qty": 1005
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Dây thép buộc 1mm",
+          "unit": "kg",
+          "qty": 16
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (cốt thép)", "unit": "công", "qty": 11.8 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (cốt thép)",
+          "unit": "công",
+          "qty": 11.8
+        }
       ],
       "m": [
-        { "id": "M_CAT_THEP", "name": "Máy cắt uốn thép 5kW", "unit": "ca", "qty": 0.35 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.2 }
+        {
+          "id": "M_CAT_THEP",
+          "name": "Máy cắt uốn thép 5kW",
+          "unit": "ca",
+          "qty": 0.35
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.2
+        }
       ]
     },
     "AF.61711": {
       "code": "AF.61711",
       "group": "AF",
-      "name": "Cốt thép sàn, mái d ≤ 10mm (Ø10)",
+      "mac": "CB300-V (Ø10 sàn)",
+      "name": "Cốt thép sàn, mái d ≤ 10mm (CB300-V)",
       "unit": "tấn",
       "vl": [
-        { "id": "VL_THEP_XD", "name": "Thép thanh/cuộn sàn d ≤ 10mm", "unit": "kg", "qty": 1005 },
-        { "id": "VL_DINH_DAY", "name": "Dây thép buộc 1mm", "unit": "kg", "qty": 15.5 }
+        {
+          "id": "VL_THEP_XD",
+          "name": "Thép thanh/cuộn sàn d ≤ 10mm",
+          "unit": "kg",
+          "qty": 1005
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Dây thép buộc 1mm",
+          "unit": "kg",
+          "qty": 15.5
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (cốt thép)", "unit": "công", "qty": 10.2 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (cốt thép)",
+          "unit": "công",
+          "qty": 10.2
+        }
       ],
       "m": [
-        { "id": "M_CAT_THEP", "name": "Máy cắt uốn thép 5kW", "unit": "ca", "qty": 0.38 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.2 }
+        {
+          "id": "M_CAT_THEP",
+          "name": "Máy cắt uốn thép 5kW",
+          "unit": "ca",
+          "qty": 0.38
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.2
+        }
       ]
     },
     "AF.61421": {
       "code": "AF.61421",
       "group": "AF",
-      "name": "Cốt thép kết cấu đường kính d ≤ 18mm (Ø12–Ø18)",
+      "mac": "CB300/400-V (Ø12–18)",
+      "name": "Cốt thép kết cấu đường kính d ≤ 18mm (CB300-V / CB400-V)",
       "unit": "tấn",
       "vl": [
-        { "id": "VL_THEP_XD", "name": "Thép xây dựng d ≤ 18mm", "unit": "kg", "qty": 1020 },
-        { "id": "VL_DINH_DAY", "name": "Dây thép buộc 1mm", "unit": "kg", "qty": 14.8 }
+        {
+          "id": "VL_THEP_XD",
+          "name": "Thép xây dựng d ≤ 18mm",
+          "unit": "kg",
+          "qty": 1020
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Dây thép buộc 1mm",
+          "unit": "kg",
+          "qty": 14.8
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (cốt thép)", "unit": "công", "qty": 9.6 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (cốt thép)",
+          "unit": "công",
+          "qty": 9.6
+        }
       ],
       "m": [
-        { "id": "M_CAT_THEP", "name": "Máy cắt uốn thép 5kW", "unit": "ca", "qty": 0.42 },
-        { "id": "M_HAN_23", "name": "Máy hàn 23kW", "unit": "ca", "qty": 0.25 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.2 }
+        {
+          "id": "M_CAT_THEP",
+          "name": "Máy cắt uốn thép 5kW",
+          "unit": "ca",
+          "qty": 0.42
+        },
+        {
+          "id": "M_HAN_23",
+          "name": "Máy hàn 23kW",
+          "unit": "ca",
+          "qty": 0.25
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.2
+        }
       ]
     },
     "AF.61532": {
       "code": "AF.61532",
       "group": "AF",
-      "name": "Cốt thép kết cấu đường kính d > 18mm (Ø20+)",
+      "mac": "CB400-V (Ø20+)",
+      "name": "Cốt thép kết cấu đường kính d > 18mm (CB400-V)",
       "unit": "tấn",
       "vl": [
-        { "id": "VL_THEP_XD", "name": "Thép xây dựng d > 18mm", "unit": "kg", "qty": 1020 },
-        { "id": "VL_DINH_DAY", "name": "Dây thép buộc 1mm", "unit": "kg", "qty": 13.5 }
+        {
+          "id": "VL_THEP_XD",
+          "name": "Thép xây dựng d > 18mm",
+          "unit": "kg",
+          "qty": 1020
+        },
+        {
+          "id": "VL_DINH_DAY",
+          "name": "Dây thép buộc 1mm",
+          "unit": "kg",
+          "qty": 13.5
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (cốt thép)", "unit": "công", "qty": 8.4 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (cốt thép)",
+          "unit": "công",
+          "qty": 8.4
+        }
       ],
       "m": [
-        { "id": "M_CAT_THEP", "name": "Máy cắt uốn thép 5kW", "unit": "ca", "qty": 0.45 },
-        { "id": "M_HAN_23", "name": "Máy hàn 23kW", "unit": "ca", "qty": 0.35 },
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.22 }
+        {
+          "id": "M_CAT_THEP",
+          "name": "Máy cắt uốn thép 5kW",
+          "unit": "ca",
+          "qty": 0.45
+        },
+        {
+          "id": "M_HAN_23",
+          "name": "Máy hàn 23kW",
+          "unit": "ca",
+          "qty": 0.35
+        },
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.22
+        }
       ]
     },
-    "AE.73110": {
-      "code": "AE.73110",
+    "AE.22113": {
+      "code": "AE.22113",
       "group": "AE",
-      "name": "Xây tường gạch rỗng 6 lỗ / gạch ống dày ≤ 10cm, VXM M75",
+      "mac": "VXM M50",
+      "name": "Xây tường thẳng gạch ống dày ≤ 11cm (tường 10), VXM M50",
       "unit": "m³",
       "vl": [
-        { "id": "VL_GACH_ONG", "name": "Gạch xây 6 lỗ / ống", "unit": "viên", "qty": 650 },
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 62 },
-        { "id": "VL_CAT_XAY", "name": "Cát mịn xây trát", "unit": "m³", "qty": 0.24 }
+        {
+          "id": "VL_GACH_ONG",
+          "name": "Gạch xây ống 8x8x18",
+          "unit": "viên",
+          "qty": 643
+        },
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (VXM M50)",
+          "unit": "kg",
+          "qty": 44.4
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.24
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (xây)", "unit": "công", "qty": 1.65 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (xây)",
+          "unit": "công",
+          "qty": 1.65
+        }
       ],
       "m": [
-        { "id": "M_TRON_VUA", "name": "Máy trộn vữa 150L", "unit": "ca", "qty": 0.04 }
+        {
+          "id": "M_TRON_VUA",
+          "name": "Máy trộn vữa 150L",
+          "unit": "ca",
+          "qty": 0.04
+        }
       ]
     },
-    "AE.73210": {
-      "code": "AE.73210",
+    "AE.22114": {
+      "code": "AE.22114",
       "group": "AE",
-      "name": "Xây tường gạch rỗng 6 lỗ / gạch ống dày > 10cm, VXM M75",
+      "mac": "VXM M75",
+      "name": "Xây tường thẳng gạch ống dày ≤ 11cm (tường 10), VXM M75",
       "unit": "m³",
       "vl": [
-        { "id": "VL_GACH_ONG", "name": "Gạch xây 6 lỗ / ống", "unit": "viên", "qty": 615 },
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 68 },
-        { "id": "VL_CAT_XAY", "name": "Cát mịn xây trát", "unit": "m³", "qty": 0.27 }
+        {
+          "id": "VL_GACH_ONG",
+          "name": "Gạch xây ống 8x8x18",
+          "unit": "viên",
+          "qty": 643
+        },
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (VXM M75)",
+          "unit": "kg",
+          "qty": 56.4
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.24
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (xây)", "unit": "công", "qty": 1.48 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (xây)",
+          "unit": "công",
+          "qty": 1.65
+        }
       ],
       "m": [
-        { "id": "M_TRON_VUA", "name": "Máy trộn vữa 150L", "unit": "ca", "qty": 0.04 }
+        {
+          "id": "M_TRON_VUA",
+          "name": "Máy trộn vữa 150L",
+          "unit": "ca",
+          "qty": 0.04
+        }
+      ]
+    },
+    "AE.22213": {
+      "code": "AE.22213",
+      "group": "AE",
+      "mac": "VXM M50",
+      "name": "Xây tường thẳng gạch ống dày ≤ 22cm (tường 20), VXM M50",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_GACH_ONG",
+          "name": "Gạch xây ống 8x8x18",
+          "unit": "viên",
+          "qty": 550
+        },
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (VXM M50)",
+          "unit": "kg",
+          "qty": 56
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.29
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (xây)",
+          "unit": "công",
+          "qty": 1.48
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_VUA",
+          "name": "Máy trộn vữa 150L",
+          "unit": "ca",
+          "qty": 0.04
+        }
+      ]
+    },
+    "AE.22214": {
+      "code": "AE.22214",
+      "group": "AE",
+      "mac": "VXM M75",
+      "name": "Xây tường thẳng gạch ống dày ≤ 22cm (tường 20), VXM M75",
+      "unit": "m³",
+      "vl": [
+        {
+          "id": "VL_GACH_ONG",
+          "name": "Gạch xây ống 8x8x18",
+          "unit": "viên",
+          "qty": 550
+        },
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (VXM M75)",
+          "unit": "kg",
+          "qty": 71
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.29
+        }
+      ],
+      "nc": [
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (xây)",
+          "unit": "công",
+          "qty": 1.48
+        }
+      ],
+      "m": [
+        {
+          "id": "M_TRON_VUA",
+          "name": "Máy trộn vữa 150L",
+          "unit": "ca",
+          "qty": 0.04
+        }
       ]
     },
     "AK.11200": {
       "code": "AK.11200",
       "group": "AK",
+      "mac": "Ngói 13v/m²",
       "name": "Lợp mái ngói 13 viên/m² hoàn thiện",
       "unit": "100m²",
       "vl": [
-        { "id": "VL_NGOI", "name": "Ngói lợp đất nung (13 viên/m²)", "unit": "viên", "qty": 1320 },
-        { "id": "VL_XIMANG", "name": "Xi măng PC40 (vữa nóc)", "unit": "kg", "qty": 145 },
-        { "id": "VL_CAT_XAY", "name": "Cát mịn xây trát", "unit": "m³", "qty": 0.42 }
+        {
+          "id": "VL_NGOI",
+          "name": "Ngói lợp đất nung (13 viên/m²)",
+          "unit": "viên",
+          "qty": 1320
+        },
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (vữa nóc M75)",
+          "unit": "kg",
+          "qty": 145
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.42
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (lợp mái)", "unit": "công", "qty": 24.5 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (lợp mái)",
+          "unit": "công",
+          "qty": 24.5
+        }
       ],
       "m": [
-        { "id": "M_VAN_THANG", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "qty": 0.25 }
+        {
+          "id": "M_VAN_THANG",
+          "name": "Vận thăng lồng 0,8 tấn",
+          "unit": "ca",
+          "qty": 0.25
+        }
       ]
     },
-    "AK.21111": {
-      "code": "AK.21111",
+    "AK.21223": {
+      "code": "AK.21223",
       "group": "AK",
-      "name": "Trát tường ngoài/trong dày 15mm, VXM M75 (2 mặt tường)",
+      "mac": "VXM M75",
+      "name": "Trát tường trong/ngoài dày 15mm, VXM M75 (theo m² tường)",
       "unit": "m²",
       "vl": [
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 4.9 },
-        { "id": "VL_CAT_XAY", "name": "Cát mịn xây trát", "unit": "m³", "qty": 0.019 }
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (VXM M75)",
+          "unit": "kg",
+          "qty": 4.2
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.018
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (trát)", "unit": "công", "qty": 0.145 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (trát)",
+          "unit": "công",
+          "qty": 0.145
+        }
       ],
       "m": [
-        { "id": "M_TRON_VUA", "name": "Máy trộn vữa 150L", "unit": "ca", "qty": 0.005 }
+        {
+          "id": "M_TRON_VUA",
+          "name": "Máy trộn vữa 150L",
+          "unit": "ca",
+          "qty": 0.005
+        }
       ]
     },
-    "AK.81111": {
-      "code": "AK.81111",
+    "AK.84112": {
+      "code": "AK.84112",
       "group": "AK",
-      "name": "Sơn tường hoàn thiện (1 lớp lót + 2 lớp phủ, 2 mặt tường)",
+      "mac": "1 lót + 2 phủ",
+      "name": "Sơn tường đã bả hoàn thiện (1 lớp lót + 2 lớp phủ)",
       "unit": "m²",
       "vl": [
-        { "id": "VL_SON_NUOC", "name": "Sơn nước nội/ngoại thất", "unit": "lít", "qty": 0.24 },
-        { "id": "VL_BOT_BA", "name": "Bột bả mastic", "unit": "kg", "qty": 0.65 }
+        {
+          "id": "VL_SON_NUOC",
+          "name": "Sơn nước nội/ngoại thất",
+          "unit": "lít",
+          "qty": 0.24
+        },
+        {
+          "id": "VL_BOT_BA",
+          "name": "Bột bả mastic",
+          "unit": "kg",
+          "qty": 0.65
+        }
       ],
       "nc": [
-        { "id": "NC_BAC35", "name": "Nhân công bậc 3,5/7 (sơn)", "unit": "công", "qty": 0.075 }
+        {
+          "id": "NC_BAC35",
+          "name": "Nhân công bậc 3,5/7 (sơn)",
+          "unit": "công",
+          "qty": 0.075
+        }
       ],
       "m": []
     },
-    "AK.51111": {
-      "code": "AK.51111",
+    "AK.51212": {
+      "code": "AK.51212",
       "group": "AK",
-      "name": "Lát nền, sàn gạch ceramic",
+      "mac": "VXM M75",
+      "name": "Lát nền, sàn gạch ceramic 600x600, VXM M75",
       "unit": "m²",
       "vl": [
-        { "id": "VL_GACH_LAT", "name": "Gạch lát nền ceramic 600x600", "unit": "m²", "qty": 1.03 },
-        { "id": "VL_XIMANG", "name": "Xi măng PC40", "unit": "kg", "qty": 5.6 },
-        { "id": "VL_CAT_XAY", "name": "Cát mịn xây trát", "unit": "m³", "qty": 0.022 }
+        {
+          "id": "VL_GACH_LAT",
+          "name": "Gạch lát nền ceramic 600x600",
+          "unit": "m²",
+          "qty": 1.03
+        },
+        {
+          "id": "VL_XIMANG",
+          "name": "Xi măng PC40 (VXM M75)",
+          "unit": "kg",
+          "qty": 5.6
+        },
+        {
+          "id": "VL_CAT_XAY",
+          "name": "Cát mịn xây trát",
+          "unit": "m³",
+          "qty": 0.022
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (lát)", "unit": "công", "qty": 0.18 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (lát)",
+          "unit": "công",
+          "qty": 0.18
+        }
       ],
       "m": [
-        { "id": "M_CAT_GACH", "name": "Máy cắt gạch cầm tay", "unit": "ca", "qty": 0.012 }
+        {
+          "id": "M_CAT_GACH",
+          "name": "Máy cắt gạch cầm tay",
+          "unit": "ca",
+          "qty": 0.012
+        }
       ]
     },
     "AI.63121": {
       "code": "AI.63121",
       "group": "AI",
+      "mac": "Hoàn thiện",
       "name": "Lắp dựng cửa đi hoàn thiện (tính theo m² lỗ cửa W×H)",
       "unit": "m²",
       "vl": [
-        { "id": "VL_CUA_M2", "name": "Cửa đi nhôm kính / sắt hoàn thiện", "unit": "m²", "qty": 1.0 }
+        {
+          "id": "VL_CUA_M2",
+          "name": "Cửa đi nhôm kính / sắt hoàn thiện",
+          "unit": "m²",
+          "qty": 1
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (lắp dựng cửa)", "unit": "công", "qty": 0.38 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (lắp dựng cửa)",
+          "unit": "công",
+          "qty": 0.38
+        }
       ],
       "m": [
-        { "id": "M_KHOAN", "name": "Máy khoan, vít cầm tay", "unit": "ca", "qty": 0.03 }
+        {
+          "id": "M_KHOAN",
+          "name": "Máy khoan, vít cầm tay",
+          "unit": "ca",
+          "qty": 0.03
+        }
       ]
     },
     "AI.63221": {
       "code": "AI.63221",
       "group": "AI",
+      "mac": "Hoàn thiện",
       "name": "Lắp dựng cửa sổ kính / khung nhôm (tính theo m² lỗ cửa W×H)",
       "unit": "m²",
       "vl": [
-        { "id": "VL_CUA_M2", "name": "Cửa sổ nhôm kính hoàn thiện", "unit": "m²", "qty": 1.0 }
+        {
+          "id": "VL_CUA_M2",
+          "name": "Cửa sổ nhôm kính hoàn thiện",
+          "unit": "m²",
+          "qty": 1
+        }
       ],
       "nc": [
-        { "id": "NC_BAC40", "name": "Nhân công bậc 4,0/7 (lắp dựng cửa)", "unit": "công", "qty": 0.42 }
+        {
+          "id": "NC_BAC40",
+          "name": "Nhân công bậc 4,0/7 (lắp dựng cửa)",
+          "unit": "công",
+          "qty": 0.42
+        }
       ],
       "m": [
-        { "id": "M_KHOAN", "name": "Máy khoan, vít cầm tay", "unit": "ca", "qty": 0.03 }
+        {
+          "id": "M_KHOAN",
+          "name": "Máy khoan, vít cầm tay",
+          "unit": "ca",
+          "qty": 0.03
+        }
       ]
     }
   },
   "ifcMapping": {
-    "IFCFOOTING": { "main": "AF.11112", "rebar": "AF.61421", "formwork": "AF.81111", "earthwork": "AB.11411" },
-    "IFCCOLUMN": { "main": "AF.12210", "rebar": "AF.61421", "formwork": "AF.81121" },
-    "IFCBEAM": { "main": "AF.12310", "rebar": "AF.61421", "formwork": "AF.81131" },
-    "IFCSLAB": { "main": "AF.36530", "rebar": "AF.61711", "formwork": "AF.81141", "tile": "AK.51111" },
-    "IFCROOF": { "main": "AK.11200", "rebar": "AF.61711", "formwork": "AF.81145" },
-    "IFCSTAIR": { "main": "AF.12512", "rebar": "AF.61421", "formwork": "AF.81151" },
-    "IFCMEMBER": { "main": "AF.12310", "rebar": "AF.61421", "formwork": "AF.81131" },
-    "IFCPLATE": { "main": "AF.36530", "rebar": "AF.61711", "formwork": "AF.81141" },
-    "IFCWALL": { "main": "AE.73210", "thin": "AE.73110", "plaster": "AK.21111", "paint": "AK.81111" },
-    "IFCWALLSTANDARDCASE": { "main": "AE.73210", "thin": "AE.73110", "plaster": "AK.21111", "paint": "AK.81111" },
-    "IFCCURTAINWALL": { "main": "AI.63121" },
-    "IFCREINFORCINGBAR": { "main": "AF.61421", "d10_dai": "AF.61411", "d10_san": "AF.61711", "d18": "AF.61421", "d20": "AF.61532" },
-    "IFCREINFORCINGMESH": { "main": "AF.61711" },
-    "IFCDOOR": { "main": "AI.63121" },
-    "IFCWINDOW": { "main": "AI.63221" }
+    "IFCFOOTING": {
+      "main": "AF.11214",
+      "leanConcrete": "AF.11111",
+      "rebar": "AF.61421",
+      "formwork": "AF.81111",
+      "earthwork": "AB.11411"
+    },
+    "IFCCOLUMN": {
+      "main": "AF.12214",
+      "rebar": "AF.61421",
+      "formwork": "AF.81121"
+    },
+    "IFCBEAM": {
+      "main": "AF.12314",
+      "rebar": "AF.61421",
+      "formwork": "AF.81131"
+    },
+    "IFCSLAB": {
+      "main": "AF.12414",
+      "rebar": "AF.61711",
+      "formwork": "AF.81141",
+      "tile": "AK.51212"
+    },
+    "IFCROOF": {
+      "main": "AK.11200",
+      "concrete": "AF.12424",
+      "rebar": "AF.61711",
+      "formwork": "AF.81145"
+    },
+    "IFCSTAIR": {
+      "main": "AF.12614",
+      "rebar": "AF.61421",
+      "formwork": "AF.81151"
+    },
+    "IFCMEMBER": {
+      "main": "AF.12314",
+      "rebar": "AF.61421",
+      "formwork": "AF.81131"
+    },
+    "IFCPLATE": {
+      "main": "AF.12414",
+      "rebar": "AF.61711",
+      "formwork": "AF.81141"
+    },
+    "IFCWALL": {
+      "main": "AE.22214",
+      "thin": "AE.22114",
+      "plaster": "AK.21223",
+      "paint": "AK.84112"
+    },
+    "IFCWALLSTANDARDCASE": {
+      "main": "AE.22214",
+      "thin": "AE.22114",
+      "plaster": "AK.21223",
+      "paint": "AK.84112"
+    },
+    "IFCCURTAINWALL": {
+      "main": "AI.63121"
+    },
+    "IFCREINFORCINGBAR": {
+      "main": "AF.61421",
+      "d10_dai": "AF.61411",
+      "d10_san": "AF.61711",
+      "d18": "AF.61421",
+      "d20": "AF.61532"
+    },
+    "IFCREINFORCINGMESH": {
+      "main": "AF.61711"
+    },
+    "IFCDOOR": {
+      "main": "AI.63121"
+    },
+    "IFCWINDOW": {
+      "main": "AI.63221"
+    }
   }
 }
