@@ -883,14 +883,31 @@ export function createApp(options = {}) {
           };
         }
       }
+      const prevWs = readWorkspace();
       if (body.schedule !== undefined) {
-        patch.schedule = body.schedule;
         if (body.schedule && Array.isArray(body.schedule.tasks) && body.schedule.tasks.length > 0) {
+          patch.schedule = body.schedule;
           fs.mkdirSync(DATA_DIR, { recursive: true });
           fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(body.schedule, null, 2), 'utf8');
+        } else if (body.clearSchedule === true) {
+          patch.schedule = null;
+        } else if (patch.model?.uploadedName) {
+          const samePrev = prevWs?.model?.uploadedName === patch.model.uploadedName;
+          const mSaved = readModelState(patch.model.uploadedName);
+          if (samePrev && prevWs?.schedule?.tasks?.length) {
+            patch.schedule = prevWs.schedule;
+            if (!body.scheduleSource && prevWs.scheduleSource) patch.scheduleSource = prevWs.scheduleSource;
+          } else if (mSaved?.schedule?.tasks?.length) {
+            patch.schedule = mSaved.schedule;
+            if (!body.scheduleSource && mSaved.scheduleSource) patch.scheduleSource = mSaved.scheduleSource;
+          } else {
+            patch.schedule = null;
+          }
         }
       }
-      if (body.scheduleSource !== undefined) patch.scheduleSource = String(body.scheduleSource || '');
+      if (body.scheduleSource !== undefined && patch.scheduleSource === undefined) {
+        patch.scheduleSource = String(body.scheduleSource || '');
+      }
       if (body.scheduleB !== undefined) patch.scheduleB = body.scheduleB;
       if (body.scheduleBSource !== undefined) patch.scheduleBSource = String(body.scheduleBSource || '');
       if (body.compareOpen !== undefined) patch.compareOpen = Boolean(body.compareOpen);
@@ -1120,7 +1137,18 @@ export function createApp(options = {}) {
             version: 1,
             savedAt: new Date().toISOString(),
             settings: { unbuiltMode: 'ghost', simDay: 0, compareOpen: false },
-            schedules: { a: schedA, b: null, aSource: schedA ? 'Tiến độ trên máy chủ' : '', bSource: '' },
+            schedules: {
+              a: schedA,
+              b: null,
+              aSource:
+                schedA?.scheduleSource ||
+                (schedA?.fileName
+                  ? `Nguồn: ${schedA.fileName} · ${schedA.tasks?.length || 0} công tác`
+                  : schedA
+                  ? `Nguồn: tiến độ trên máy chủ · ${schedA.tasks?.length || 0} công tác`
+                  : ''),
+              bSource: '',
+            },
             model: {
               fileName: cleanTitle,
               uploadedName: latestIfc.name,
@@ -1559,12 +1587,14 @@ export function createApp(options = {}) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
       fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(schedule, null, 2), 'utf8');
       const actor = resolveActorName(req, auth);
+      const srcText = String(schedule.scheduleSource || '').trim() ||
+        (schedule.fileName
+          ? `Nguồn: ${schedule.fileName} · ${schedule.tasks.length} công tác`
+          : `Tiến độ đồng bộ (${schedule.tasks.length} công tác)`);
       const ws = writeWorkspace(
         {
           schedule,
-          scheduleSource: schedule.fileName
-            ? `Nguồn: ${schedule.fileName} · ${schedule.tasks.length} công tác`
-            : `Tiến độ đồng bộ (${schedule.tasks.length} công tác)`,
+          scheduleSource: srcText,
         },
         actor,
         'schedule'
@@ -1841,7 +1871,7 @@ export function createApp(options = {}) {
     }
     const accept = String(req.headers['accept-encoding'] || '');
     if (!/\bgzip\b/i.test(accept)) {
-      res.download(filePath, name);
+      res.sendFile(filePath);
       return;
     }
     try {
@@ -1852,15 +1882,18 @@ export function createApp(options = {}) {
         modelGzipCache.set(filePath, entry);
         if (modelGzipCache.size > 6) modelGzipCache.delete(modelGzipCache.keys().next().value);
       }
+      res.status(200);
       res.setHeader('Content-Type', 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+      if (req.query.download === '1') {
+        res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+      }
       res.setHeader('Content-Encoding', 'gzip');
       res.setHeader('Vary', 'Accept-Encoding');
-      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Content-Length', String(entry.gz.length));
-      res.end(entry.gz);
+      res.send(entry.gz);
     } catch {
-      res.download(filePath, name);
+      res.sendFile(filePath);
     }
   });
 

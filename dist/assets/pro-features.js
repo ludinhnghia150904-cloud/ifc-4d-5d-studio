@@ -3226,7 +3226,7 @@ function ensureModelPickerModal() {
     async function loadSavedModel(m, syncTeam) {
       modal.close();
       try {
-        window.__WORKSPACE_SET_OVERRIDE__?.(!syncTeam);
+        window.__WORKSPACE_SET_OVERRIDE__?.(!syncTeam && !m.isActiveWorkspace);
         st?.setStatus?.(`Đang tải dự án ${m.fileName} từ máy chủ…`);
         let savedSched = null;
         let savedSrc = '';
@@ -3244,6 +3244,19 @@ function ensureModelPickerModal() {
             savedSrcB = sj.state.scheduleBSource || '';
           }
         } catch {}
+
+        if (m.isActiveWorkspace) {
+          try {
+            const wr = await fetch('/api/workspace/active');
+            const wj = await wr.json();
+            if (wr.ok && wj?.workspace?.schedule?.tasks?.length) {
+              savedSched = wj.workspace.schedule;
+              savedSrc = wj.workspace.scheduleSource || savedSrc;
+              savedSchedB = wj.workspace.scheduleB || savedSchedB;
+              savedSrcB = wj.workspace.scheduleBSource || savedSrcB;
+            }
+          } catch {}
+        }
 
         if (!savedSched && m.shareId) {
           const r = await fetch(`/api/share/${encodeURIComponent(m.shareId)}`);
@@ -3440,6 +3453,7 @@ async function initFieldMode() {
       const ok = await window.__WORKSPACE_RUN_SILENT__?.(() => st.loadSessionPayload(rec.payload, 'Mở đồng bộ nhóm'));
       if (rec.workspaceVersion) window.__WORKSPACE_ACK_VERSION__?.(rec.workspaceVersion);
       if (ok !== false) {
+        await window.__WORKSPACE_SYNC_NOW__?.({ forceModel: false, silent: true });
         if (!st?.state?.schedule && st?.state?.model) {
           await fetch('/api/schedule/generate', {
             method: 'POST',
@@ -3621,7 +3635,14 @@ function mountWorkspaceSync() {
   let suppressPush = false;
   let localOverride = false;
   let syncInFlight = false;
+  let pendingSync = false;
+  let pendingForceModel = false;
   let initialized = false;
+
+  function scheduleSig(sched, src) {
+    if (!sched?.tasks?.length) return '';
+    return `${src || ''}|${sched.projectStart || ''}|${sched.projectEnd || ''}|${sched.tasks.map((t) => `${t.id}:${t.name}:${t.start}:${t.end}:${t.elementIDs?.length || 0}`).join(',')}`;
+  }
 
   window.__WORKSPACE_ACK_VERSION__ = (v) => {
     const num = Number(v) || 0;
@@ -3669,7 +3690,11 @@ function mountWorkspaceSync() {
   window.__WORKSPACE_PUBLISH__ = publishWorkspace;
 
   async function applyServerWorkspace({ forceModel = false, silent = false } = {}) {
-    if (syncInFlight) return;
+    if (syncInFlight) {
+      pendingSync = true;
+      if (forceModel) pendingForceModel = true;
+      return;
+    }
     syncInFlight = true;
     try {
       const st = studio();
@@ -3722,24 +3747,35 @@ function mountWorkspaceSync() {
 
       const sameModel = !srvUp || !curUp || srvUp === curUp;
       const ganttModalOpen = document.getElementById('gantt-editor-modal')?.hidden === false;
-      if (sameModel && ws.schedule?.tasks?.length && !ganttModalOpen && (ws.action === 'schedule' || ws.action === 'model')) {
-        suppressPush = true;
-        try {
-          st.applySchedule?.(ws.schedule, ws.scheduleSource || `Đồng bộ từ ${ws.updatedBy}`);
-          if (ws.scheduleB !== undefined) {
-            st.state.scheduleB = ws.scheduleB;
-            st.state.scheduleBSource = ws.scheduleBSource || '';
+      if (sameModel && ws.schedule?.tasks?.length && !ganttModalOpen) {
+        const srvSrc = ws.scheduleSource || `Đồng bộ từ ${ws.updatedBy}`;
+        const localSig = scheduleSig(st.state?.schedule, st.state?.scheduleSource);
+        const srvSig = scheduleSig(ws.schedule, srvSrc);
+        if (localSig !== srvSig) {
+          suppressPush = true;
+          try {
+            st.applySchedule?.(ws.schedule, srvSrc);
+            if (ws.scheduleB !== undefined) {
+              st.state.scheduleB = ws.scheduleB;
+              st.state.scheduleBSource = ws.scheduleBSource || '';
+            }
+            if (!silent) {
+              st.setStatus?.(`🔄 Đã đồng bộ nguồn tiến độ (${ws.schedule.tasks.length} công tác) từ ${ws.updatedBy}.`);
+            }
+          } finally {
+            suppressPush = false;
           }
-          if (!silent) {
-            st.setStatus?.(`🔄 Đã cập nhật tiến độ chung (${ws.schedule.tasks.length} công tác) từ ${ws.updatedBy}.`);
-          }
-        } finally {
-          suppressPush = false;
         }
       }
     } catch {
     } finally {
       syncInFlight = false;
+      if (pendingSync) {
+        const nextForce = pendingForceModel;
+        pendingSync = false;
+        pendingForceModel = false;
+        applyServerWorkspace({ forceModel: nextForce, silent: false });
+      }
     }
   }
   window.__WORKSPACE_SYNC_NOW__ = applyServerWorkspace;
@@ -3793,7 +3829,7 @@ function mountWorkspaceSync() {
       scheduleSource: st.state.scheduleSource || '',
       scheduleB: st.state.scheduleB || null,
       scheduleBSource: st.state.scheduleBSource || '',
-      compareOpen: Boolean(st.state.compareOpen),
+      compareOpen: Boolean(st.state?.compareOpen),
     });
   });
 
@@ -3817,8 +3853,8 @@ function mountWorkspaceSync() {
           });
         } else if (vData.version > 0) {
           lastSyncedVersion = Math.max(lastSyncedVersion, Number(vData.version) || 0);
-          if (!isFieldMode() && vData.uploadedName && !st?.state?.model) {
-            await applyServerWorkspace({ forceModel: true, silent: true });
+          if (st?.state?.model) {
+            await applyServerWorkspace({ forceModel: false, silent: true });
           }
         }
       }
@@ -3835,7 +3871,6 @@ function mountWorkspaceSync() {
       if (!vData?.ok) return;
       const srvVer = Number(vData.version) || 0;
       if (srvVer > lastSyncedVersion) {
-        lastSyncedVersion = srvVer;
         await applyServerWorkspace({ forceModel: vData.action === 'model', silent: false });
       }
     } catch {}
