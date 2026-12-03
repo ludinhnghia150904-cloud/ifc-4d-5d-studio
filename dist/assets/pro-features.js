@@ -3878,16 +3878,116 @@ function mountWorkspaceSync() {
 }
 
 // ============================================================================
-// 8. BÁO CÁO TIẾN ĐỘ THỰC TẾ THEO NGÀY SO VỚI BIỂU ĐỒ GANTT
+// 8. BÁO CÁO TIẾN ĐỘ THỰC TẾ THEO NGÀY SO VỚI BIỂU ĐỒ GANTT (MẪU ZALO HIỆN TRƯỜNG)
 // ============================================================================
+function computeCriticalTaskIds(tasks, sched) {
+  const crit = new Set();
+  if (!tasks?.length) return crit;
+  const byId = new Map();
+  const adj = new Map();
+  let hasDeps = false;
+  let maxEnd = sched?.projectEnd || '';
+  for (const t of tasks) {
+    const tid = String(t.id || t.name);
+    byId.set(tid, t);
+    adj.set(tid, []);
+    if (t.end && (!maxEnd || t.end > maxEnd)) maxEnd = t.end;
+    if (t.isCritical === true || t.critical === true || Number(t.totalFloat) === 0 || Number(t.totalSlack) === 0) {
+      crit.add(tid);
+    }
+  }
+  for (const t of tasks) {
+    const tid = String(t.id || t.name);
+    const deps = t.predecessors || t.dependsOn || t.predIds || [];
+    if (Array.isArray(deps) && deps.length > 0) {
+      hasDeps = true;
+      for (const d of deps) {
+        const pid = String(typeof d === 'object' ? d.id ?? d.taskId ?? '' : d).trim();
+        if (pid && adj.has(pid)) adj.get(pid).push(tid);
+      }
+    }
+  }
+  if (hasDeps) {
+    const ls = new Map();
+    const sortedDesc = [...tasks].sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')));
+    for (const t of sortedDesc) {
+      const tid = String(t.id || t.name);
+      const succs = adj.get(tid) || [];
+      let finish = maxEnd || t.end;
+      if (succs.length > 0) {
+        for (const sid of succs) {
+          const sStart = ls.get(sid) || byId.get(sid)?.start;
+          if (sStart) {
+            const cand = addCalendarDays(sStart, -1);
+            if (!finish || cand < finish) finish = cand;
+          }
+        }
+      }
+      const dur = Math.max(1, daysBetweenIso(t.start, t.end) + 1);
+      ls.set(tid, addCalendarDays(finish, -(dur - 1)));
+      if (t.end && finish && daysBetweenIso(t.end, finish) <= 1) crit.add(tid);
+    }
+  } else if (crit.size === 0) {
+    for (const t of tasks) {
+      const tid = String(t.id || t.name);
+      if (t.end && maxEnd && daysBetweenIso(t.end, maxEnd) <= 1) crit.add(tid);
+    }
+  }
+  return crit;
+}
+
+function suggestAreaFromTasks(tasks, dateIso) {
+  const active = tasks.filter((t) => dateIso >= t.start && dateIso <= t.end);
+  const src = active.length ? active : tasks;
+  const storeys = [...new Set(src.map((t) => String(t.storey || '').trim()).filter((s) => s && !/^toàn|all|general/i.test(s)))];
+  if (storeys.length > 0) return storeys.slice(0, 3).join(', ');
+  return 'Toàn công trình';
+}
+
+function suggestTomorrowPlan(tasks, dateIso, criticalIds) {
+  const tmr = addCalendarDays(dateIso, 1);
+  const activeTmr = tasks.filter((t) => tmr >= t.start && tmr <= t.end);
+  const src = activeTmr.length
+    ? activeTmr
+    : tasks.filter((t) => t.start > dateIso).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  const prioritized = [...src]
+    .sort((a, b) => {
+      const ca = criticalIds.has(String(a.id || a.name)) ? 0 : 1;
+      const cb = criticalIds.has(String(b.id || b.name)) ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      if (a.end === tmr && b.end !== tmr) return -1;
+      if (b.end === tmr && a.end !== tmr) return 1;
+      return String(a.start || '').localeCompare(String(b.start || ''));
+    })
+    .slice(0, 4);
+  if (!prioritized.length) {
+    return '- Theo dõi hoàn thiện các hạng mục còn lại theo tiến độ Gantt';
+  }
+  return prioritized
+    .map((t, idx) => {
+      const tid = String(t.id || t.name);
+      const loc = t.storey && !String(t.name || '').includes(t.storey) ? ` (${t.storey})` : '';
+      const isCrit = criticalIds.has(tid);
+      if (t.end === tmr || isCrit || idx === 0) {
+        return `- ${t.name}${loc} - Bắt buộc xong/bám sát để giữ mốc Gantt (${fmtShortDate(t.end)})`;
+      }
+      if (/bê tông|đổ|nghiệm thu|cốt thép|ván khuôn/i.test(String(t.name || ''))) {
+        return `- ${t.name}${loc} - Nghiệm thu/triển khai theo lịch lúc [Xh]`;
+      }
+      return `- ${t.name}${loc}`;
+    })
+    .join('\n');
+}
+
 function mountDailyProgressReport() {
   const modal = createModalShell(
     'daily-report-modal',
-    'Báo cáo Tiến độ Thực tế theo Ngày so với Biểu đồ Gantt',
-    'Nhập % hoàn thành thực tế, nhân công có mặt & ghi chú từng ngày để đối chiếu trực tiếp với Kế hoạch Gantt (đồng bộ Admin & mọi TK con).'
+    'Báo cáo Tiến độ Thực tế theo Ngày so với Biểu đồ Gantt (Mẫu Zalo)',
+    'Số liệu Kế hoạch Gantt (KH %, Đường găng, Nhân công KH, Kế hoạch ngày mai) được web app tự điền. Kỹ sư hiện trường nhập phần Thực tế để đồng bộ nhóm & copy gửi Zalo.'
   );
 
   let selectedDate = todayLocalIso();
+  let currentAuthUser = '';
 
   function planPctAtDate(task, dateIso) {
     if (!dateIso || dateIso < task.start) return 0;
@@ -4038,11 +4138,21 @@ function mountDailyProgressReport() {
     modal.body.replaceChildren(el('p', 'preview-loading', 'Đang tải dữ liệu báo cáo thực tế theo ngày…'));
     modal.foot.replaceChildren();
 
-    try {
-      const r = await fetch('/api/daily-reports');
-      const d = await r.json();
-      if (r.ok && d.ok) cachedDailyReports = { version: d.version || 1, byDate: d.byDate || {} };
-    } catch {}
+    const [repRes, authRes] = await Promise.allSettled([fetch('/api/daily-reports'), fetch('/api/auth/session')]);
+    if (repRes.status === 'fulfilled') {
+      try {
+        const d = await repRes.value.json();
+        if (repRes.value.ok && d.ok) cachedDailyReports = { version: d.version || 1, byDate: d.byDate || {} };
+      } catch {}
+    }
+    if (authRes.status === 'fulfilled') {
+      try {
+        const a = await authRes.value.json();
+        if (a?.user?.displayName || a?.user?.username) {
+          currentAuthUser = a.user.displayName || a.user.username;
+        }
+      } catch {}
+    }
 
     const sched = st?.state?.schedule;
     if (!sched?.tasks?.length) {
@@ -4063,18 +4173,44 @@ function mountDailyProgressReport() {
       modal.foot.replaceChildren();
 
       const tasks = sched.tasks || [];
+      const criticalIds = computeCriticalTaskIds(tasks, sched);
       const daySaved = cachedDailyReports?.byDate?.[selectedDate] || null;
+      const exactEntries = daySaved?.entries || {};
+      const attachedPhotos = [];
+      let manualTotalWorkers = daySaved?.totalActualWorkers != null && daySaved.totalActualWorkers !== '' ? Number(daySaved.totalActualWorkers) : null;
+
       const draftMap = new Map();
+      let anyActive = false;
       for (const t of tasks) {
+        if (selectedDate >= t.start && selectedDate <= t.end) {
+          anyActive = true;
+          break;
+        }
+      }
+
+      for (let i = 0; i < tasks.length; i += 1) {
+        const t = tasks[i];
         const tid = String(t.id || t.name);
         const planPct = planPctAtDate(t, selectedDate);
         const planWorkers = estimateTaskLabor(t).workers;
         const resolved = resolveActualTaskEntry(t, selectedDate, cachedDailyReports);
+        const savedExact = exactEntries[tid] || null;
         const isActiveOnDate = selectedDate >= t.start && selectedDate <= t.end;
+        const defaultIncluded =
+          savedExact?.includeInReport != null
+            ? Boolean(savedExact.includeInReport)
+            : isActiveOnDate || (planPct > 0 && planPct < 100) || (resolved && resolved.actualPct > 0 && resolved.actualPct < 100) || (!anyActive && i < 3);
+
         draftMap.set(tid, {
           actualPct: resolved ? Number(resolved.actualPct) || 0 : 0,
           actualWorkers: resolved?.exact ? Number(resolved.actualWorkers) || 0 : isActiveOnDate ? planWorkers : 0,
           note: resolved?.exact ? resolved.note || '' : '',
+          location: savedExact?.location ?? (t.storey || ''),
+          riskLevel: savedExact?.riskLevel || 'auto',
+          reason: savedExact?.reason ?? (resolved?.exact ? resolved.note || '' : ''),
+          remedy: savedExact?.remedy || '',
+          includeInReport: defaultIncluded,
+          isCritical: savedExact?.isCritical != null ? Boolean(savedExact.isCritical) : criticalIds.has(tid),
           updatedBy: resolved?.updatedBy || '',
           inheritedFrom: resolved && !resolved.exact ? resolved.date : '',
           planPct,
@@ -4112,6 +4248,7 @@ function mountDailyProgressReport() {
       btnPrefillPlan.type = 'button';
       btnPrefillPlan.title = 'Điền nhanh % thực tế bằng % kế hoạch Gantt tới ngày đang chọn để chỉnh sửa nhanh';
       btnPrefillPlan.addEventListener('click', () => {
+        manualTotalWorkers = null;
         for (const t of tasks) {
           const tid = String(t.id || t.name);
           const item = draftMap.get(tid);
@@ -4133,26 +4270,148 @@ function mountDailyProgressReport() {
       );
       tools.append(el('strong', '', 'Ngày báo cáo:'), inDate, btnToday, btnMatchSim, btnPrefillPlan, btnExport, metaSpan);
 
+      // Header mẫu báo cáo Zalo (Tự điền Khu vực / KS từ Gantt & Auth, KS điền Thời tiết & Quân số TT)
+      const formGrid = el('div', 'zalo-form-grid');
+
+      const fArea = el('div', 'zalo-field');
+      fArea.appendChild(el('label', '', 'Khu vực / Tầng (Gantt tự gợi ý)'));
+      const inArea = document.createElement('input');
+      inArea.placeholder = 'VD: Tầng 2 - Khu A';
+      inArea.value = daySaved?.area || suggestAreaFromTasks(tasks, selectedDate);
+      fArea.appendChild(inArea);
+
+      const fEng = el('div', 'zalo-field');
+      fEng.appendChild(el('label', '', 'Kỹ sư hiện trường (KS)'));
+      const inEng = document.createElement('input');
+      inEng.placeholder = 'Họ tên KS trực chỉ huy';
+      inEng.value = daySaved?.engineer || currentAuthUser || (!isFieldMode() ? 'Admin / Chỉ huy trưởng' : 'Kỹ sư hiện trường');
+      fEng.appendChild(inEng);
+
+      const fWeather = el('div', 'zalo-field');
+      fWeather.appendChild(el('label', '', 'Thời tiết công trường'));
+      const inWeather = document.createElement('input');
+      inWeather.placeholder = 'VD: Nắng / Mưa - Ngưng 2h';
+      inWeather.value = daySaved?.weather || 'Nắng ráo';
+      const wChips = el('div', 'zalo-chip-row');
+      for (const preset of ['Nắng ráo', 'Mưa - Ngưng 2h', 'Mưa nhỏ - Làm bình thường', 'Âm u']) {
+        const ch = el('button', '', preset);
+        ch.type = 'button';
+        ch.addEventListener('click', () => {
+          inWeather.value = preset;
+          refreshZaloPreview();
+        });
+        wChips.appendChild(ch);
+      }
+      fWeather.append(inWeather, wChips);
+
+      const fWorkers = el('div', 'zalo-field');
+      const workersLabel = el('label', '', 'Quân số (Thực tế TT / KH Gantt)');
+      const inWorkers = document.createElement('input');
+      inWorkers.type = 'number';
+      inWorkers.min = '0';
+      inWorkers.step = '1';
+      fWorkers.append(workersLabel, inWorkers);
+
+      formGrid.append(fArea, fEng, fWeather, fWorkers);
+
       const kpiWrap = el('div', 'daily-kpi-grid');
       const chartBox = el('div', 'daily-chart-box');
-      const sumNoteInput = document.createElement('input');
-      sumNoteInput.className = 'daily-summary-note';
-      sumNoteInput.placeholder = `Ghi chú chung công trường ngày ${fmtViDate(selectedDate)} (VD: thời tiết, vật tư, vướng mắc mặt bằng…)`;
-      sumNoteInput.value = daySaved?.summaryNote || '';
 
       const tblWrap = el('div', 'gantt-table-wrap');
-      tblWrap.style.maxHeight = '42vh';
+      tblWrap.style.maxHeight = '38vh';
       tblWrap.style.overflow = 'auto';
       const tbl = el('table', 'rates-table');
       const thead = el('thead');
       const hr = el('tr');
-      for (const h of ['Mã', 'Công tác', 'Gantt', 'KH (%)', 'Thực tế (%)', 'Lệch', 'Đánh giá', 'Đối chiếu KH / TT', 'NC (TT/KH)', 'Ghi chú']) {
+      for (const h of ['Gửi BC', 'Mã', 'Công việc - Vị trí (Đường găng)', 'KH (%)', 'Thực tế (%)', 'Đánh giá / Mức độ', 'NC (TT/KH)', 'Nguyên nhân (KS điền)', 'Biện pháp bù (KS điền)']) {
         hr.appendChild(el('th', '', h));
       }
       thead.appendChild(hr);
       const tbody = el('tbody');
       tbl.append(thead, tbody);
       tblWrap.appendChild(tbl);
+
+      // Mục 2 & 3 mẫu báo cáo Zalo
+      const secGrid = el('div', 'zalo-section-grid');
+      const tmrIso = addCalendarDays(selectedDate, 1);
+      const tmrShort = fmtShortDate(tmrIso);
+
+      const sec2Box = el('div', 'zalo-section-box');
+      const sec2Head = el('div', 'zalo-section-head');
+      const btnSuggestTmr = el('button', '', '↺ Gợi ý từ Gantt ngày mai');
+      btnSuggestTmr.type = 'button';
+      sec2Head.append(el('strong', '', `2. KẾ HOẠCH NGÀY MAI (${tmrShort})`), btnSuggestTmr);
+      const inTomorrow = document.createElement('textarea');
+      inTomorrow.rows = 4;
+      inTomorrow.placeholder = '- Công việc ưu tiên 1 - Bắt buộc xong để giữ mốc Gantt\n- Công việc 2 - Nghiệm thu/Đổ bê tông lúc Xh';
+      inTomorrow.value = daySaved?.tomorrowPlan?.trim() ? daySaved.tomorrowPlan : suggestTomorrowPlan(tasks, selectedDate, criticalIds);
+      sec2Box.append(sec2Head, inTomorrow);
+
+      const sec3Box = el('div', 'zalo-section-box');
+      const sec3Head = el('div', 'zalo-section-head');
+      const photoInput = document.createElement('input');
+      photoInput.type = 'file';
+      photoInput.accept = 'image/*';
+      photoInput.multiple = true;
+      photoInput.style.display = 'none';
+      const btnPickPhotos = el('button', '', '📷 Kèm ảnh hiện trường (0)');
+      btnPickPhotos.type = 'button';
+      btnPickPhotos.addEventListener('click', () => photoInput.click());
+      sec3Head.append(el('strong', '', '3. CẦN BCH HỖ TRỢ GẤP'), btnPickPhotos, photoInput);
+      const inUrgent = document.createElement('textarea');
+      inUrgent.rows = 4;
+      inUrgent.placeholder = '- Vật tư / Thiết bị / Chốt thiết kế - ghi rõ thời hạn cần\n(Để trống nếu không có vướng mắc)';
+      inUrgent.value = daySaved?.urgentSupport || daySaved?.summaryNote || '';
+      sec3Box.append(sec3Head, inUrgent);
+
+      secGrid.append(sec2Box, sec3Box);
+
+      // Xem trước mẫu gửi Zalo
+      const previewWrap = el('div', 'zalo-preview-wrap');
+      const previewHead = el('div', 'zalo-preview-head');
+      const previewBtns = el('div', 'zalo-chip-row');
+      const btnCopyZalo = el('button', 'btn-primary', '📋 Copy mẫu gửi Zalo');
+      btnCopyZalo.type = 'button';
+      const btnShareZalo = el('button', '', '📤 Chia sẻ Zalo / Ảnh');
+      btnShareZalo.type = 'button';
+      previewBtns.append(btnCopyZalo, btnShareZalo);
+      previewHead.append(el('strong', '', 'Xem trước tin nhắn Báo cáo Ngày (chuẩn Zalo nhóm BCH)'), previewBtns);
+      const previewPre = el('pre', 'zalo-preview-box');
+      previewPre.id = 'zalo-report-preview';
+      previewWrap.append(previewHead, previewPre);
+
+      function resolveTaskRiskAndText(t, item) {
+        const dur = Math.max(1, workdaysCount(t.start, t.end));
+        const dayDelta = Math.round(((item.actualPct - item.planPct) / 100) * dur);
+        let risk = item.riskLevel || 'auto';
+        if (risk === 'auto') {
+          if (item.planPct > 0 && item.actualPct + 5 < item.planPct) risk = 'red';
+          else if (item.reason?.trim() && item.actualPct <= item.planPct) risk = 'yellow';
+          else risk = 'green';
+        }
+        const icon = risk === 'red' ? '🔴' : risk === 'yellow' ? '🟡' : '🟢';
+        let parenText = 'Đúng tiến độ';
+        if (risk === 'green') {
+          if ((item.actualPct >= 100 && item.planPct < 100) || dayDelta >= 1) {
+            parenText = `Vượt ${Math.max(1, dayDelta)} ngày`;
+          } else {
+            parenText = 'Đúng tiến độ';
+          }
+        } else if (risk === 'red') {
+          parenText = `Trễ ${Math.max(1, Math.abs(dayDelta))} ngày`;
+        } else {
+          parenText = item.reason?.trim() ? `Nguy cơ trễ (${item.reason.trim()})` : 'Nguy cơ trễ nếu không có vật tư';
+        }
+        const badgeLabel =
+          risk === 'red'
+            ? `🔴 Trễ (${Math.max(1, Math.abs(dayDelta))}n)`
+            : risk === 'yellow'
+            ? '🟡 Nguy cơ trễ'
+            : dayDelta >= 1
+            ? `🟢 Vượt ${Math.max(1, dayDelta)}n`
+            : '🟢 Đúng tiến độ';
+        return { risk, icon, parenText, badgeLabel, dayDelta };
+      }
 
       function computeTotals() {
         let totW = 0;
@@ -4167,24 +4426,23 @@ function mountDailyProgressReport() {
           const dur = Math.max(1, Number(t.durationDays) || workdaysCount(t.start, t.end));
           const d = draftMap.get(tid);
           const varPct = Math.round((d.actualPct - d.planPct) * 10) / 10;
+          const rk = resolveTaskRiskAndText(t, d);
           totW += dur;
           sumPlan += dur * d.planPct;
           sumAct += dur * d.actualPct;
           sumPlanWorkers += d.planWorkers;
           sumActWorkers += Number(d.actualWorkers) || 0;
           if (d.actualPct >= 100) doneActCount += 1;
-          if (d.planPct > 0 && d.actualPct + 5 < d.planPct) lateCount += 1;
-          const statusLabel =
-            d.planPct === 0 && d.actualPct === 0
-              ? 'Chưa tới kỳ'
-              : varPct >= 5
-              ? 'Vượt KH'
-              : varPct <= -5
-              ? 'Chậm KH'
-              : 'Đúng KH';
+          if (rk.risk === 'red') lateCount += 1;
+          const statusLabel = rk.parenText;
           return {
             id: t.id || '',
             name: t.name || '',
+            location: d.location || '',
+            isCritical: Boolean(d.isCritical),
+            includeInReport: Boolean(d.includeInReport),
+            riskLevel: d.riskLevel || 'auto',
+            resolvedRisk: rk.risk,
             start: t.start,
             end: t.end,
             planPct: d.planPct,
@@ -4193,7 +4451,9 @@ function mountDailyProgressReport() {
             statusLabel,
             planWorkers: d.planWorkers,
             actualWorkers: Number(d.actualWorkers) || 0,
-            note: d.note || '',
+            reason: d.reason || '',
+            remedy: d.remedy || '',
+            note: d.reason || d.note || '',
             updatedBy: d.updatedBy || '',
             inheritedFrom: d.inheritedFrom || '',
           };
@@ -4201,7 +4461,70 @@ function mountDailyProgressReport() {
         const planPct = totW ? sumPlan / totW : 0;
         const actualPct = totW ? sumAct / totW : 0;
         const variancePct = actualPct - planPct;
-        return { rows, planPct, actualPct, variancePct, sumPlanWorkers, sumActWorkers, lateCount, doneActCount };
+        const effWorkers = manualTotalWorkers != null && !Number.isNaN(manualTotalWorkers) ? manualTotalWorkers : sumActWorkers;
+        return { rows, planPct, actualPct, variancePct, sumPlanWorkers, sumActWorkers: effWorkers, lateCount, doneActCount };
+      }
+
+      function normalizeBulletLines(raw, fallback) {
+        const lines = String(raw || '')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .map((l) => (l.startsWith('-') || l.startsWith('•') ? l : `- ${l}`));
+        return lines.length ? lines.join('\n') : fallback;
+      }
+
+      function formatZaloReportText(summary) {
+        const dStr = fmtViDate(selectedDate);
+        const areaStr = inArea.value.trim() || 'Toàn công trình';
+        const ksStr = inEng.value.trim() || 'Kỹ sư hiện trường';
+        const weatherStr = inWeather.value.trim() || 'Nắng ráo';
+        const workersActual = summary.sumActWorkers;
+        const workersPlan = summary.sumPlanWorkers;
+
+        const out = [];
+        out.push(`[BC TIẾN ĐỘ NGÀY ${dStr}] - ${areaStr} - KS: ${ksStr}`);
+        out.push(`Thời tiết: ${weatherStr} | Quân số: ${workersActual}/${workersPlan} người`);
+        out.push('');
+        out.push('1. ĐỐI CHIẾU TIẾN ĐỘ (THỰC TẾ vs GANTT):');
+
+        let included = tasks.filter((t) => draftMap.get(String(t.id || t.name))?.includeInReport);
+        if (!included.length) included = tasks.slice(0, 3);
+
+        for (const t of included) {
+          const tid = String(t.id || t.name);
+          const item = draftMap.get(tid);
+          const rk = resolveTaskRiskAndText(t, item);
+          const loc = item.location?.trim();
+          const title = loc && !String(t.name || '').includes(loc) ? `${t.name} - ${loc}` : String(t.name || '');
+          const critSuffix = item.isCritical ? ' *(Đường găng)*' : '';
+          out.push(`${rk.icon} ${title}${critSuffix}:`);
+          out.push(`   - KH Gantt: ${Math.round(item.planPct)}% | Thực tế: ${Math.round(item.actualPct)}% (${rk.parenText})`);
+          if (rk.risk === 'red' || item.reason?.trim()) {
+            out.push(`   - Nguyên nhân: ${item.reason?.trim() || '[Cần KS ghi rõ nguyên nhân]'}`);
+          }
+          if (rk.risk === 'red' || item.remedy?.trim()) {
+            out.push(`   - Biện pháp bù: ${item.remedy?.trim() || '[Tăng ca / Bổ sung nhân lực]'}`);
+          }
+        }
+
+        out.push('');
+        out.push(`2. KẾ HOẠCH NGÀY MAI (${tmrShort}):`);
+        out.push(normalizeBulletLines(inTomorrow.value, '- Triển khai theo biểu đồ Gantt'));
+        out.push('');
+        out.push('3. CẦN BCH HỖ TRỢ GẤP:');
+        out.push(normalizeBulletLines(inUrgent.value, '- Không có vướng mắc phát sinh'));
+        out.push(attachedPhotos.length ? `(Kèm ${attachedPhotos.length} ảnh hiện trường)` : '(Kèm ảnh hiện trường)');
+        return out.join('\n');
+      }
+
+      function refreshZaloPreview(summaryArg) {
+        const s = summaryArg || computeTotals();
+        workersLabel.textContent = `Quân số: TT / KH ${s.sumPlanWorkers} người`;
+        if (document.activeElement !== inWorkers) {
+          inWorkers.value = String(s.sumActWorkers);
+        }
+        previewPre.textContent = formatZaloReportText(s);
       }
 
       function renderChartAndKpis(summary) {
@@ -4211,9 +4534,9 @@ function mountDailyProgressReport() {
           ['Thực tế báo cáo (%)', `${summary.actualPct.toFixed(1)}% (${summary.doneActCount}/${tasks.length} xong)`],
           [
             'Chênh lệch vs Gantt',
-            `${summary.variancePct >= 0 ? '+' : ''}${summary.variancePct.toFixed(1)}% (${summary.variancePct >= 2 ? 'Vượt' : summary.variancePct <= -5 ? `Chậm ${summary.lateCount} việc` : 'Đạt KH'})`,
+            `${summary.variancePct >= 0 ? '+' : ''}${summary.variancePct.toFixed(1)}% (${summary.variancePct >= 2 ? 'Vượt' : summary.lateCount > 0 ? `Trễ ${summary.lateCount} việc` : 'Đạt KH'})`,
           ],
-          ['Nhân công ngày báo cáo', `TT ${summary.sumActWorkers} / KH ${summary.sumPlanWorkers} người`],
+          ['Quân số công trường', `TT ${summary.sumActWorkers} / KH ${summary.sumPlanWorkers} người`],
         ];
         for (const [k, v] of kpis) {
           const card = el('div', 'daily-kpi-card');
@@ -4228,6 +4551,7 @@ function mountDailyProgressReport() {
           el('span', 'hint', `Kỳ Gantt: ${fmtViDate(sched.projectStart)} → ${fmtViDate(sched.projectEnd)}`)
         );
         chartBox.append(cHead, buildComparisonChartSvg(sched, selectedDate, draftMap));
+        refreshZaloPreview(summary);
       }
 
       function updateLiveMetricsAndRows() {
@@ -4240,6 +4564,46 @@ function mountDailyProgressReport() {
           const rowInfo = summary.rows[idx];
           const tr = el('tr');
 
+          const tdInc = el('td');
+          tdInc.style.textAlign = 'center';
+          const chkInc = document.createElement('input');
+          chkInc.type = 'checkbox';
+          chkInc.checked = Boolean(item.includeInReport);
+          chkInc.title = 'Đưa công việc này vào mẫu tin nhắn Zalo';
+          chkInc.addEventListener('change', () => {
+            item.includeInReport = chkInc.checked;
+            refreshZaloPreview();
+          });
+          tdInc.appendChild(chkInc);
+
+          const tdName = el('td');
+          const nameLine = el('div', '');
+          nameLine.style.display = 'flex';
+          nameLine.style.alignItems = 'center';
+          nameLine.style.gap = '6px';
+          nameLine.style.flexWrap = 'wrap';
+          nameLine.appendChild(el('strong', '', t.name || ''));
+          const critBtn = el('button', `daily-crit-pill${item.isCritical ? '' : ' off'}`, item.isCritical ? 'Đường găng' : '+ Găng');
+          critBtn.type = 'button';
+          critBtn.title = 'Bấm để bật/tắt nhãn *(Đường găng)* trong báo cáo Zalo';
+          critBtn.addEventListener('click', () => {
+            item.isCritical = !item.isCritical;
+            critBtn.textContent = item.isCritical ? 'Đường găng' : '+ Găng';
+            critBtn.className = `daily-crit-pill${item.isCritical ? '' : ' off'}`;
+            refreshZaloPreview();
+          });
+          nameLine.appendChild(critBtn);
+          const inLoc = document.createElement('input');
+          inLoc.className = 'daily-note-input';
+          inLoc.style.marginTop = '4px';
+          inLoc.placeholder = 'Vị trí / Tầng (VD: Trục A-D, Tầng 2)…';
+          inLoc.value = item.location || '';
+          inLoc.addEventListener('input', () => {
+            item.location = inLoc.value;
+            refreshZaloPreview();
+          });
+          tdName.append(nameLine, inLoc);
+
           const tdPct = el('td');
           const inPct = document.createElement('input');
           inPct.type = 'number';
@@ -4249,42 +4613,42 @@ function mountDailyProgressReport() {
           inPct.className = 'daily-tbl-input';
           inPct.value = String(item.actualPct);
           if (item.inheritedFrom) inPct.title = `Kế thừa từ ngày ${fmtViDate(item.inheritedFrom)}`;
-          inPct.addEventListener('input', () => {
-            item.actualPct = Math.max(0, Math.min(100, Number(inPct.value) || 0));
-            const s2 = computeTotals();
-            renderChartAndKpis(s2);
-            const r2 = s2.rows[idx];
-            tdVar.textContent = `${r2.variancePct >= 0 ? '+' : ''}${r2.variancePct.toFixed(1)}%`;
-            badgeSpan.textContent = r2.statusLabel;
-            badgeSpan.className = r2.statusLabel === 'Vượt KH' ? 'daily-badge-ahead' : r2.statusLabel === 'Chậm KH' ? 'daily-badge-late' : 'daily-badge-ontrack';
-            actFill.style.width = `${item.actualPct}%`;
-            actFill.className = `daily-bar-actual${item.actualPct + 5 < item.planPct ? ' late' : ''}`;
-          });
           tdPct.appendChild(inPct);
 
-          const tdVar = el('td', 'num', `${rowInfo.variancePct >= 0 ? '+' : ''}${rowInfo.variancePct.toFixed(1)}%`);
-          const tdStatus = el('td');
-          const badgeSpan = el(
-            'span',
-            rowInfo.statusLabel === 'Vượt KH' ? 'daily-badge-ahead' : rowInfo.statusLabel === 'Chậm KH' ? 'daily-badge-late' : 'daily-badge-ontrack',
-            rowInfo.statusLabel
-          );
-          tdStatus.appendChild(badgeSpan);
+          const tdRisk = el('td');
+          const selRisk = document.createElement('select');
+          selRisk.className = 'zalo-risk-select';
+          for (const [val, txt] of [
+            ['auto', 'Tự động (vs Gantt)'],
+            ['green', '🟢 Đúng / Vượt tiến độ'],
+            ['yellow', '🟡 Nguy cơ trễ'],
+            ['red', '🔴 Trễ tiến độ'],
+          ]) {
+            const o = document.createElement('option');
+            o.value = val;
+            o.textContent = txt;
+            selRisk.appendChild(o);
+          }
+          selRisk.value = item.riskLevel || 'auto';
+          const statusSub = el('div', 'hint', resolveTaskRiskAndText(t, item).parenText);
+          statusSub.style.fontSize = '11px';
+          statusSub.style.marginTop = '3px';
+          tdRisk.append(selRisk, statusSub);
 
-          const tdBar = el('td');
-          const dual = el('div', 'daily-dual-bar');
-          const tr1 = el('div', 'daily-bar-track');
-          const planFill = el('div', 'daily-bar-plan');
-          planFill.style.width = `${item.planPct}%`;
-          planFill.title = `Kế hoạch Gantt: ${item.planPct}%`;
-          tr1.appendChild(planFill);
-          const tr2 = el('div', 'daily-bar-track');
-          const actFill = el('div', `daily-bar-actual${item.actualPct + 5 < item.planPct ? ' late' : ''}`);
-          actFill.style.width = `${item.actualPct}%`;
-          actFill.title = `Thực tế: ${item.actualPct}%`;
-          tr2.appendChild(actFill);
-          dual.append(tr1, tr2);
-          tdBar.appendChild(dual);
+          function syncRowUI() {
+            const s2 = computeTotals();
+            renderChartAndKpis(s2);
+            statusSub.textContent = resolveTaskRiskAndText(t, item).parenText;
+          }
+
+          inPct.addEventListener('input', () => {
+            item.actualPct = Math.max(0, Math.min(100, Number(inPct.value) || 0));
+            syncRowUI();
+          });
+          selRisk.addEventListener('change', () => {
+            item.riskLevel = selRisk.value;
+            syncRowUI();
+          });
 
           const tdW = el('td');
           tdW.style.whiteSpace = 'nowrap';
@@ -4297,38 +4661,104 @@ function mountDailyProgressReport() {
           inW.value = String(item.actualWorkers);
           inW.addEventListener('input', () => {
             item.actualWorkers = Math.max(0, Math.round(Number(inW.value) || 0));
+            manualTotalWorkers = null;
             renderChartAndKpis(computeTotals());
           });
           tdW.append(inW, document.createTextNode(` / ${item.planWorkers}`));
 
-          const tdNote = el('td');
-          const inNote = document.createElement('input');
-          inNote.className = 'daily-note-input';
-          inNote.placeholder = 'Ghi chú…';
-          inNote.value = item.note || '';
-          inNote.addEventListener('input', () => {
-            item.note = inNote.value;
+          const tdReason = el('td');
+          const inReason = document.createElement('input');
+          inReason.className = 'daily-note-input';
+          inReason.placeholder = 'Thiếu thợ / mưa / chờ bản vẽ…';
+          inReason.value = item.reason || '';
+          inReason.addEventListener('input', () => {
+            item.reason = inReason.value;
+            item.note = inReason.value;
+            statusSub.textContent = resolveTaskRiskAndText(t, item).parenText;
+            refreshZaloPreview();
           });
-          tdNote.appendChild(inNote);
+          tdReason.appendChild(inReason);
+
+          const tdRemedy = el('td');
+          const inRemedy = document.createElement('input');
+          inRemedy.className = 'daily-note-input';
+          inRemedy.placeholder = 'Tăng ca đến 21h / bổ sung thợ…';
+          inRemedy.value = item.remedy || '';
+          inRemedy.addEventListener('input', () => {
+            item.remedy = inRemedy.value;
+            refreshZaloPreview();
+          });
+          tdRemedy.appendChild(inRemedy);
 
           tr.append(
+            tdInc,
             el('td', '', t.id || String(idx + 1)),
-            el('td', '', t.name || ''),
-            el('td', '', `${fmtShortDate(t.start)}→${fmtShortDate(t.end)}`),
+            tdName,
             el('td', 'num', `${item.planPct}%`),
             tdPct,
-            tdVar,
-            tdStatus,
-            tdBar,
+            tdRisk,
             tdW,
-            tdNote
+            tdReason,
+            tdRemedy
           );
           tbody.appendChild(tr);
         });
       }
 
+      // Live bindings for header + section inputs
+      for (const inp of [inArea, inEng, inWeather, inTomorrow, inUrgent]) {
+        inp.addEventListener('input', () => refreshZaloPreview());
+      }
+      inWorkers.addEventListener('input', () => {
+        manualTotalWorkers = inWorkers.value === '' ? null : Math.max(0, Math.round(Number(inWorkers.value) || 0));
+        renderChartAndKpis(computeTotals());
+      });
+      btnSuggestTmr.addEventListener('click', () => {
+        inTomorrow.value = suggestTomorrowPlan(tasks, selectedDate, criticalIds);
+        refreshZaloPreview();
+      });
+      photoInput.addEventListener('change', () => {
+        attachedPhotos.length = 0;
+        if (photoInput.files?.length) attachedPhotos.push(...Array.from(photoInput.files));
+        btnPickPhotos.textContent = `📷 Kèm ảnh hiện trường (${attachedPhotos.length})`;
+        refreshZaloPreview();
+      });
+
+      btnCopyZalo.addEventListener('click', async () => {
+        const text = formatZaloReportText(computeTotals());
+        const ok = await copyText(text);
+        if (ok) {
+          btnCopyZalo.textContent = '✅ Đã copy! Mở Zalo dán & gửi';
+          st?.setStatus?.(`Đã copy mẫu Báo cáo Ngày ${fmtViDate(selectedDate)} vào Clipboard — mở Zalo và Ctrl+V để gửi.`);
+          setTimeout(() => {
+            btnCopyZalo.textContent = '📋 Copy mẫu gửi Zalo';
+          }, 2600);
+        } else {
+          st?.setStatus?.('Không tự copy được, vui lòng bôi đen khung xem trước Zalo để copy.', true);
+        }
+      });
+
+      btnShareZalo.addEventListener('click', async () => {
+        const text = formatZaloReportText(computeTotals());
+        if (navigator.share) {
+          try {
+            const payload = { title: `BC Tiến độ ngày ${fmtViDate(selectedDate)}`, text };
+            if (attachedPhotos.length && navigator.canShare?.({ files: attachedPhotos })) {
+              payload.files = attachedPhotos;
+            }
+            await navigator.share(payload);
+            return;
+          } catch (err) {
+            if (err?.name === 'AbortError') return;
+          }
+        }
+        await copyText(text);
+        st?.setStatus?.('Trình duyệt không hỗ trợ chia sẻ trực tiếp — đã copy mẫu báo cáo, bạn hãy dán vào Zalo.');
+      });
+
       btnExport.addEventListener('click', async () => {
         const s = computeTotals();
+        const zaloText = formatZaloReportText(s);
         try {
           const resp = await fetch('/api/daily-reports/export', {
             method: 'POST',
@@ -4343,7 +4773,14 @@ function mountDailyProgressReport() {
                 variancePct: s.variancePct,
                 planWorkers: s.sumPlanWorkers,
                 actualWorkers: s.sumActWorkers,
-                summaryNote: sumNoteInput.value,
+                area: inArea.value.trim(),
+                engineer: inEng.value.trim(),
+                weather: inWeather.value.trim(),
+                totalActualWorkers: s.sumActWorkers,
+                tomorrowPlan: inTomorrow.value,
+                urgentSupport: inUrgent.value,
+                summaryNote: inUrgent.value,
+                zaloText,
               },
             }),
           });
@@ -4364,7 +4801,7 @@ function mountDailyProgressReport() {
       });
 
       updateLiveMetricsAndRows();
-      modal.body.append(tools, kpiWrap, chartBox, sumNoteInput, tblWrap);
+      modal.body.append(tools, formGrid, kpiWrap, chartBox, tblWrap, secGrid, previewWrap);
 
       const rightBtns = el('div', 'model-picker-actions');
       const btnClose = el('button', '', 'Đóng');
@@ -4375,12 +4812,20 @@ function mountDailyProgressReport() {
       btnSave.type = 'button';
       btnSave.addEventListener('click', async () => {
         btnSave.disabled = true;
+        const summary = computeTotals();
+        const zaloText = formatZaloReportText(summary);
         const entries = {};
         for (const [tid, item] of draftMap.entries()) {
           entries[tid] = {
             actualPct: Number(item.actualPct) || 0,
             actualWorkers: Number(item.actualWorkers) || 0,
-            note: item.note || '',
+            note: item.reason || item.note || '',
+            riskLevel: item.riskLevel || 'auto',
+            location: item.location || '',
+            reason: item.reason || '',
+            remedy: item.remedy || '',
+            includeInReport: Boolean(item.includeInReport),
+            isCritical: Boolean(item.isCritical),
           };
         }
         try {
@@ -4389,7 +4834,14 @@ function mountDailyProgressReport() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               date: selectedDate,
-              summaryNote: sumNoteInput.value || '',
+              summaryNote: inUrgent.value || '',
+              area: inArea.value.trim(),
+              engineer: inEng.value.trim(),
+              weather: inWeather.value.trim(),
+              totalActualWorkers: summary.sumActWorkers,
+              tomorrowPlan: inTomorrow.value,
+              urgentSupport: inUrgent.value,
+              zaloText,
               entries,
             }),
           });
@@ -4398,7 +4850,7 @@ function mountDailyProgressReport() {
           cachedDailyReports = data.allReports || cachedDailyReports;
           if (data.workspaceVersion) window.__WORKSPACE_ACK_VERSION__?.(data.workspaceVersion);
           window.dispatchEvent(new CustomEvent('ifc-studio-daily'));
-          st?.setStatus?.(`Đã lưu & đồng bộ báo cáo thực tế ngày ${fmtViDate(selectedDate)}.`);
+          st?.setStatus?.(`Đã lưu & đồng bộ báo cáo Zalo ngày ${fmtViDate(selectedDate)}.`);
           renderDailyBody();
         } catch (err) {
           st?.setStatus?.(`Lỗi lưu báo cáo ngày: ${err.message}`, true);
@@ -4407,7 +4859,7 @@ function mountDailyProgressReport() {
       });
 
       rightBtns.append(btnClose, btnSave);
-      modal.foot.append(el('span', 'hint', 'Dữ liệu đồng bộ tự động giữa Admin và toàn bộ tài khoản con.'), rightBtns);
+      modal.foot.append(el('span', 'hint', 'Dữ liệu đồng bộ tự động giữa Admin và mọi TK con. Bấm "Copy mẫu gửi Zalo" để dán gửi ngay.'), rightBtns);
     }
 
     renderDailyBody();

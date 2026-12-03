@@ -943,9 +943,15 @@ export function createApp(options = {}) {
           if (!entry || typeof entry !== 'object') continue;
           const pct = Math.max(0, Math.min(100, Number(entry.actualPct)));
           const w = Number(entry.actualWorkers);
+          const rl = ['auto', 'green', 'yellow', 'red'].includes(entry.riskLevel) ? entry.riskLevel : 'auto';
           nextEntries[String(taskId)] = {
             actualPct: Number.isFinite(pct) ? Math.round(pct * 10) / 10 : 0,
             actualWorkers: Number.isFinite(w) && w >= 0 ? Math.round(w) : 0,
+            riskLevel: rl,
+            location: String(entry.location || '').slice(0, 160),
+            reason: String(entry.reason || '').slice(0, 400),
+            remedy: String(entry.remedy || '').slice(0, 400),
+            includeInReport: entry.includeInReport !== false,
             note: String(entry.note || '').slice(0, 400),
             updatedBy: actor,
             updatedAt: nowIso,
@@ -954,6 +960,16 @@ export function createApp(options = {}) {
       }
       const dayRec = {
         date,
+        area: body.area !== undefined ? String(body.area || '').slice(0, 200) : prevDay.area || '',
+        engineer: body.engineer !== undefined ? String(body.engineer || '').slice(0, 120) : prevDay.engineer || actor,
+        weather: body.weather !== undefined ? String(body.weather || '').slice(0, 160) : prevDay.weather || '',
+        totalActualWorkers:
+          body.totalActualWorkers !== undefined && Number.isFinite(Number(body.totalActualWorkers))
+            ? Math.max(0, Math.round(Number(body.totalActualWorkers)))
+            : prevDay.totalActualWorkers ?? null,
+        tomorrowPlan: body.tomorrowPlan !== undefined ? String(body.tomorrowPlan || '').slice(0, 2000) : prevDay.tomorrowPlan || '',
+        urgentSupport: body.urgentSupport !== undefined ? String(body.urgentSupport || '').slice(0, 2000) : prevDay.urgentSupport || '',
+        zaloText: body.zaloText !== undefined ? String(body.zaloText || '').slice(0, 6000) : prevDay.zaloText || '',
         summaryNote: body.summaryNote !== undefined ? String(body.summaryNote || '').slice(0, 1000) : prevDay.summaryNote || '',
         updatedBy: actor,
         updatedAt: nowIso,
@@ -979,21 +995,15 @@ export function createApp(options = {}) {
 
       const sheetData = [
         ['BÁO CÁO TIẾN ĐỘ THỰC TẾ THEO NGÀY SO VỚI BIỂU ĐỒ GANTT'],
-        ['Dự án:', fileName, 'Ngày báo cáo:', date, 'Người xuất:', resolveActorName(req, auth)],
-        [
-          'Kế hoạch Gantt (%)',
-          `${Number(summary.planPct || 0).toFixed(1)}%`,
-          'Thực tế (%)',
-          `${Number(summary.actualPct || 0).toFixed(1)}%`,
-          'Chênh lệch (%)',
-          `${Number(summary.variancePct || 0) >= 0 ? '+' : ''}${Number(summary.variancePct || 0).toFixed(1)}%`,
-        ],
-        ['Nhân công KH ngày:', summary.planWorkers || 0, 'Nhân công TT ngày:', summary.actualWorkers || 0, 'Ghi chú chung:', summary.summaryNote || ''],
+        ['Dự án:', fileName, 'Ngày báo cáo:', date, 'Khu vực/Tầng:', summary.area || '', 'KS:', summary.engineer || resolveActorName(req, auth)],
+        ['Thời tiết:', summary.weather || '', 'Quân số TT/KH:', `${summary.actualWorkers || 0}/${summary.planWorkers || 0}`, 'Kế hoạch Gantt (%):', `${Number(summary.planPct || 0).toFixed(1)}%`, 'Thực tế (%):', `${Number(summary.actualPct || 0).toFixed(1)}%`],
+        ['Kế hoạch ngày mai:', summary.tomorrowPlan || '', 'Cần BCH hỗ trợ gấp:', summary.urgentSupport || ''],
         [],
-        ['Mã CT', 'Tên công tác', 'Bắt đầu Gantt', 'Kết thúc Gantt', 'Kế hoạch đến ngày (%)', 'Thực tế (%)', 'Lệch (%)', 'Đánh giá', 'NC Kế hoạch', 'NC Thực tế', 'Ghi chú hiện trường', 'Cập nhật bởi'],
+        ['Mã CT', 'Công việc - Vị trí', 'Đường găng', 'Bắt đầu', 'Kết thúc', 'KH Gantt (%)', 'Thực tế (%)', 'Lệch (%)', 'Đánh giá', 'NC KH', 'NC TT', 'Nguyên nhân', 'Biện pháp bù', 'Cập nhật bởi'],
         ...rows.map((r) => [
           r.id || '',
-          r.name || '',
+          r.location ? `${r.name || ''} - ${r.location}` : r.name || '',
+          r.isCritical ? 'Đường găng' : '',
           r.start || '',
           r.end || '',
           Number(r.planPct || 0),
@@ -1002,7 +1012,8 @@ export function createApp(options = {}) {
           r.statusLabel || '',
           Number(r.planWorkers || 0),
           Number(r.actualWorkers || 0),
-          r.note || '',
+          r.reason || r.note || '',
+          r.remedy || '',
           r.updatedBy || '',
         ]),
       ];
@@ -1011,17 +1022,19 @@ export function createApp(options = {}) {
       const wsSheet = XLSX.utils.aoa_to_sheet(sheetData);
       wsSheet['!cols'] = [
         { wch: 10 },
-        { wch: 34 },
-        { wch: 13 },
-        { wch: 13 },
-        { wch: 18 },
-        { wch: 14 },
+        { wch: 36 },
         { wch: 12 },
-        { wch: 16 },
+        { wch: 12 },
+        { wch: 12 },
         { wch: 13 },
         { wch: 13 },
-        { wch: 30 },
-        { wch: 20 },
+        { wch: 11 },
+        { wch: 18 },
+        { wch: 9 },
+        { wch: 9 },
+        { wch: 28 },
+        { wch: 28 },
+        { wch: 18 },
       ];
       XLSX.utils.book_append_sheet(wb, wsSheet, 'BaoCaoNgayVsGantt');
       const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
