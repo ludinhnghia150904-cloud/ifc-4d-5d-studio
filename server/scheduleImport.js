@@ -1,9 +1,12 @@
-// Đọc file tiến độ CSV/Excel và gắn công tác với cấu kiện IFC theo tầng + IfcClass.
+// Đọc file tiến độ CSV/Excel/MS Project (.mpp/.xml)/Primavera P6 (.xer) và gắn công tác với cấu kiện IFC theo tầng + IfcClass.
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { convert as convertMppToXml } from '@byteink/mppjs';
 import XLSX from 'xlsx';
 import { addWorkdays, daysBetween, parseIsoDate, toIsoDate, workdaysInclusive } from '../client/src/core/schedule.js';
 
-export const SCHEDULE_IMPORT_EXTENSIONS = ['.csv', '.xlsx', '.xls', '.xml', '.xer'];
+export const SCHEDULE_IMPORT_EXTENSIONS = ['.csv', '.xlsx', '.xls', '.mpp', '.xml', '.xer'];
 
 const FIELD_ALIASES = {
   id: ['id', 'ma', 'matask', 'taskid', 'stt', 'code', 'mahieu'],
@@ -20,6 +23,7 @@ const FIELD_ALIASES = {
   unit: ['unit', 'dvt', 'donvi'],
   workers: ['workers', 'labor', 'nhancong', 'sonhancong', 'congnhan', 'laodong', 'songuoi'],
   predecessors: ['predecessors', 'predecessor', 'phuthuoc', 'congtactruoc'],
+  context: ['matchcontext', 'parentname', 'context', 'notes', 'ghichu'],
 };
 
 function normalizeKey(value) {
@@ -255,9 +259,12 @@ export function parseMsProjectXml(xmlText) {
   }
 
   const parsedTasks = [];
+  const idByUid = new Map();
+  const outlineStack = [];
   for (const b of taskBlocks) {
     const uid = xmlTag(b, 'UID');
     const id = xmlTag(b, 'WBS') || xmlTag(b, 'ID') || uid;
+    if (uid) idByUid.set(uid, id);
     const name = xmlTag(b, 'Name');
     const isNull = xmlTag(b, 'IsNull') === '1';
     const outlineLevel = Number(xmlTag(b, 'OutlineLevel') || '1');
@@ -266,8 +273,17 @@ export function parseMsProjectXml(xmlText) {
     const finish = xmlTag(b, 'Finish') || xmlTag(b, 'ActualFinish') || xmlTag(b, 'EarlyFinish');
     const pct = xmlTag(b, 'PercentComplete');
     const notes = xmlTag(b, 'Notes');
+    const predUids = [...b.matchAll(/<PredecessorLink(?:\s[^>]*)?>([\s\S]*?)<\/PredecessorLink>/gi)]
+      .map((m) => xmlTag(m[1], 'PredecessorUID'))
+      .filter(Boolean);
+    if (outlineLevel > 0 && name) {
+      outlineStack[outlineLevel] = name;
+      outlineStack.length = outlineLevel + 1;
+    }
     if (isNull || uid === '0' || outlineLevel === 0 || !name || (!start && !finish)) continue;
-    parsedTasks.push({ id, name, start, finish, pct, summary, notes });
+    const parentCtx = outlineStack.slice(1, outlineLevel).filter(Boolean).join(' | ');
+    const matchContext = [parentCtx, notes].filter(Boolean).join(' | ');
+    parsedTasks.push({ id, name, start, finish, pct, summary, notes, predUids, matchContext });
   }
 
   const leafTasks = parsedTasks.filter((t) => !t.summary);
@@ -276,9 +292,10 @@ export function parseMsProjectXml(xmlText) {
     throw new Error('Không tìm thấy công tác chi tiết nào trong file MS Project XML.');
   }
 
-  const rows = [['ID', 'Name', 'Start', 'Finish', 'Progress', 'IfcStorey', 'IfcClass']];
+  const rows = [['ID', 'Name', 'Start', 'Finish', 'Progress', 'Predecessors', 'MatchContext', 'IfcStorey', 'IfcClass']];
   for (const t of finalTasks) {
-    rows.push([t.id, t.name, t.start, t.finish, t.pct !== '' ? `${t.pct}%` : '', '', '']);
+    const preds = (t.predUids || []).map((u) => idByUid.get(u) || u).filter(Boolean).join(';');
+    rows.push([t.id, t.name, t.start, t.finish, t.pct !== '' ? `${t.pct}%` : '', preds, t.matchContext || '', '', '']);
   }
   return rows;
 }
@@ -335,8 +352,26 @@ export function parsePrimaveraXer(xerText) {
   return rows;
 }
 
-/** Đọc bảng từ buffer CSV, Excel, MS Project XML hoặc Primavera P6 XER. */
-export function readScheduleRows(buffer, fileName) {
+/** Chuyển buffer file Microsoft Project nhị phân (.mpp) sang chuỗi MSPDI XML bằng MPXJ native binary. */
+async function convertMppBufferToXml(buffer) {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mpp-import-'));
+  const inPath = path.join(workDir, 'schedule.mpp');
+  const outPath = path.join(workDir, 'schedule.xml');
+  try {
+    fs.writeFileSync(inPath, buffer);
+    const result = await convertMppToXml(inPath, outPath, { timeoutMs: 45000 });
+    return fs.readFileSync(result.outputPath, 'utf8');
+  } catch (err) {
+    throw new Error(`Không đọc được file MS Project (.mpp): ${err.message}`);
+  } finally {
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+/** Đọc bảng từ buffer CSV, Excel, MS Project (.mpp / .xml) hoặc Primavera P6 XER. */
+export async function readScheduleRows(buffer, fileName) {
   const extension = path.extname(String(fileName || '')).toLowerCase();
   if (extension === '.xlsx' || extension === '.xls') {
     const workbook = XLSX.read(buffer, { type: 'buffer' });
@@ -347,9 +382,10 @@ export function readScheduleRows(buffer, fileName) {
       .map((row) => row.map((cell) => (cell === null || cell === undefined ? '' : cell)));
   }
   if (extension === '.csv') return parseCsv(buffer.toString('utf8'));
+  if (extension === '.mpp') return parseMsProjectXml(await convertMppBufferToXml(buffer));
   if (extension === '.xml') return parseMsProjectXml(buffer.toString('utf8'));
   if (extension === '.xer') return parsePrimaveraXer(buffer.toString('utf8'));
-  throw new Error('Chỉ hỗ trợ file tiến độ .csv, .xlsx, .xls, .xml (MS Project) hoặc .xer (Primavera P6).');
+  throw new Error('Chỉ hỗ trợ file tiến độ .csv, .xlsx, .xls, .mpp, .xml (MS Project) hoặc .xer (Primavera P6).');
 }
 
 function mapHeaders(row) {
@@ -436,45 +472,72 @@ function expandIfcClasses(classes) {
   return set;
 }
 
-function inferFromTaskName(taskName, elements) {
-  const norm = String(taskName || '')
+function isTiledRoofElement(el) {
+  const tp = normalizeIfcClass(el?.ifcType);
+  if (tp === 'IFCROOF') return true;
+  if (tp === 'IFCSLAB') {
+    const sp = `${el?.type || ''} ${el?.name || ''}`;
+    return /MAI[-_ ]?GACH|BASIC\s*ROOF|NGOI/i.test(sp) && !/BTCT|BE\s*TONG/i.test(sp);
+  }
+  return false;
+}
+
+function normalizeForMatch(text) {
+  return String(text || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .toLowerCase();
-  if (!norm) return { storeyKeys: null, classes: [] };
+}
 
-  const inferredClasses = [];
+function inferFromTaskName(taskName, elements, matchContext = '') {
+  const normTask = normalizeForMatch(taskName);
+  const normAll = normalizeForMatch(`${taskName} ${matchContext}`);
+  if (!normAll) return { storeyKeys: null, classes: [] };
+
   const classHints = [
-    ['IFCFOOTING', /\b(mong|footing|foundation|dai coc)\b/],
-    ['IFCCOLUMN', /\b(cot|column|columns|tru)\b/],
-    ['IFCBEAM', /\b(dam|giang|beam|beams)\b/],
-    ['IFCSLAB', /\b(san|nen|slab|slabs)\b/],
-    ['IFCWALL', /\b(tuong|xay|vach|wall|walls)\b/],
-    ['IFCSTAIR', /\b(cau thang|thang bo|ban thang|stair|stairs)\b/],
-    ['IFCROOF', /\b(lop mai|mai nha|mai ngoi|mai btct|roof)\b/],
-    ['IFCRAILING', /\b(lan can|tay vin|railing)\b/],
-    ['IFCDOOR', /\b(cua di|cua go|cua nhom|door|doors)\b/],
-    ['IFCWINDOW', /\b(cua so|window|windows)\b/],
+    ['IFCFOOTING', /\b(mong|co mong|dai mong|dai coc|giang mong|lot mong|footing|foundation)\b/],
+    ['IFCCOLUMN', /(?<![a-z0-9])cot(?!\s*thep)\b|\b(co cot|vach cung|tru|column|columns)\b/],
+    ['IFCREINFORCINGBAR', /\b(cot\s*thep|thep|luoi\s*thep|rebar|reinforc)\b/],
+    ['IFCBEAM', /\b(dam|xa\s*dam|giang|lanh\s*to|beam|beams|girder)\b/],
+    ['IFCSLAB', /\b(san|nen|ban\s*san|lat\s*gach|lat\s*nen|can\s*nen|chong\s*tham|slab|slabs)\b/],
+    ['IFCWALL', /\b(tuong|xay\s*gach|xay\s*to|xay\s*tuong|trat|to\s*tuong|son\s*tuong|son\s*nuoc|ba\s*matit|vach|wall|walls|plaster|paint)\b/],
+    ['IFCSTAIR', /\b(cau\s*thang|thang\s*bo|ban\s*thang|chieu\s*nghi|stair|stairs)\b/],
+    ['IFCROOF', /\b(lop\s*mai|mai\s*nha|mai\s*ngoi|ngoi|mai\s*btct|roof)\b/],
+    ['IFCRAILING', /\b(lan\s*can|tay\s*vin|railing)\b/],
+    ['IFCDOOR', /\b(cua\s*di|cua\s*go|cua\s*nhom|cua\s*chinh|door|doors)\b/],
+    ['IFCWINDOW', /\b(cua\s*so|vach\s*kinh|window|windows)\b/],
   ];
+
+  // Ưu tiên suy đoán loại cấu kiện từ tên công tác chính; nếu chưa rõ mới đọc ngữ cảnh cha
+  const inferredClasses = [];
   for (const [cls, re] of classHints) {
-    if (re.test(norm)) inferredClasses.push(cls);
+    if (re.test(normTask)) inferredClasses.push(cls);
   }
-  if (inferredClasses.length === 0 && /\bcua\b/.test(norm)) {
+  if (inferredClasses.length === 0 && /\bcua\b/.test(normTask)) {
     inferredClasses.push('IFCDOOR', 'IFCWINDOW');
+  }
+  if (inferredClasses.length === 0 && matchContext) {
+    for (const [cls, re] of classHints) {
+      if (re.test(normAll)) inferredClasses.push(cls);
+    }
+  }
+  if (inferredClasses.includes('IFCREINFORCINGBAR')) {
+    inferredClasses.push('IFCREINFORCINGMESH');
   }
 
   const allStoreys = [...new Set(elements.map((e) => e.storey).filter(Boolean))];
   const matchedStoreyKeys = new Set();
-  const targetNum = extractFloorNumber(taskName);
+  let targetNum = extractFloorNumber(taskName);
+  if (targetNum === null && matchContext) targetNum = extractFloorNumber(matchContext);
   if (targetNum !== null) {
     for (const st of allStoreys) {
       if (extractFloorNumber(st) === targetNum) {
         matchedStoreyKeys.add(normalizeKey(st));
       }
     }
-  } else if (/\b(tang mai|san thuong|ap mai|mai)\b/.test(norm)) {
+  } else if (/\b(tang mai|san thuong|ap mai|mai)\b/.test(normAll)) {
     for (const st of allStoreys) {
       const stNorm = normalizeKey(st);
       if (stNorm.includes('mai') || stNorm.includes('roof') || stNorm.includes('thuong')) {
@@ -489,7 +552,7 @@ function inferFromTaskName(taskName, elements) {
   };
 }
 
-function matchElements(elements, explicitIds, storey, ifcClasses, taskName = '') {
+function matchElements(elements, explicitIds, storey, ifcClasses, taskName = '', matchContext = '') {
   const validIds = new Set(elements.map((element) => Number(element.expressID)));
   const ids = explicitIds.filter((id) => validIds.has(id));
   if (ids.length > 0) return [...new Set(ids)];
@@ -498,23 +561,32 @@ function matchElements(elements, explicitIds, storey, ifcClasses, taskName = '')
   let classSet = expandIfcClasses(ifcClasses);
   let inferredStoreys = null;
 
-  if (!storeyKey && classSet.size === 0 && taskName) {
-    const inferred = inferFromTaskName(taskName, elements);
+  if (!storeyKey && classSet.size === 0 && (taskName || matchContext)) {
+    const inferred = inferFromTaskName(taskName, elements, matchContext);
     inferredStoreys = inferred.storeyKeys;
     if (inferred.classes.length > 0) classSet = expandIfcClasses(inferred.classes);
-  } else if (storeyKey && classSet.size === 0 && taskName) {
-    const inferred = inferFromTaskName(taskName, elements);
+  } else if (storeyKey && classSet.size === 0 && (taskName || matchContext)) {
+    const inferred = inferFromTaskName(taskName, elements, matchContext);
     if (inferred.classes.length > 0) classSet = expandIfcClasses(inferred.classes);
   }
 
   if (!storeyKey && !inferredStoreys && classSet.size === 0) return [];
+
+  const wantsRoof = classSet.has('IFCROOF');
+  const wantsSlab = classSet.has('IFCSLAB');
 
   return elements
     .filter((element) => {
       const elStoreyKey = normalizeKey(element.storey);
       if (storeyKey && !storeyMatches(element.storey, storey)) return false;
       if (inferredStoreys && !inferredStoreys.has(elStoreyKey)) return false;
-      if (classSet.size > 0 && !classSet.has(normalizeIfcClass(element.ifcType))) return false;
+      if (classSet.size > 0) {
+        const elCls = normalizeIfcClass(element.ifcType);
+        const roofTile = isTiledRoofElement(element);
+        if (wantsRoof && roofTile) return true;
+        if (wantsSlab && !wantsRoof && roofTile) return false;
+        if (!classSet.has(elCls)) return false;
+      }
       return true;
     })
     .map((element) => Number(element.expressID))
@@ -560,12 +632,14 @@ export function buildScheduleFromRows(rows, elements = [], options = {}) {
     const ifcClasses = splitList(cellAt(row, header.map, 'ifcClass'))
       .map(normalizeIfcClass)
       .filter(Boolean);
+    const matchContext = String(cellAt(row, header.map, 'context') || '').trim();
     const elementIDs = matchElements(
       elements,
       parseIds(cellAt(row, header.map, 'elementIDs')),
       storey,
       ifcClasses,
-      name
+      name,
+      matchContext
     );
 
     const progress = parseProgress(cellAt(row, header.map, 'progress'));
@@ -602,6 +676,80 @@ export function buildScheduleFromRows(rows, elements = [], options = {}) {
     throw new Error('Không đọc được công tác nào có ngày bắt đầu và kết thúc hợp lệ.');
   }
 
+  // Bảo đảm mô hình 3D luôn dựng dần theo đúng các công tác trong file tiến độ nhập vào:
+  // phân bổ các cấu kiện chưa được gắn trực tiếp theo trình tự tầng & kết cấu từ dưới lên trên.
+  const CLASS_SEQ = {
+    IFCFOOTING: 1,
+    IFCCOLUMN: 2,
+    IFCBEAM: 3,
+    IFCSLAB: 4,
+    IFCSTAIR: 5,
+    IFCSTAIRFLIGHT: 5,
+    IFCREINFORCINGBAR: 6,
+    IFCREINFORCINGMESH: 6,
+    IFCWALL: 7,
+    IFCWALLSTANDARDCASE: 7,
+    IFCCURTAINWALL: 7,
+    IFCDOOR: 8,
+    IFCWINDOW: 8,
+    IFCROOF: 9,
+    IFCRAILING: 10,
+    IFCBUILDINGELEMENTPROXY: 11,
+  };
+  const floorOrder = (st) => {
+    const k = normalizeKey(st);
+    if (!k) return 500;
+    if (k.includes('mai') || k.includes('roof') || k.includes('thuong')) return 900;
+    const n = extractFloorNumber(st);
+    return n !== null ? n : 400;
+  };
+  const unmappedElements = elements
+    .filter((el) => !mappedElementIds.has(Number(el.expressID)))
+    .sort((a, b) => {
+      const fa = floorOrder(a.storey);
+      const fb = floorOrder(b.storey);
+      if (fa !== fb) return fa - fb;
+      const ca = isTiledRoofElement(a) ? 9 : (CLASS_SEQ[normalizeIfcClass(a.ifcType)] || 12);
+      const cb = isTiledRoofElement(b) ? 9 : (CLASS_SEQ[normalizeIfcClass(b.ifcType)] || 12);
+      return ca - cb || Number(a.expressID) - Number(b.expressID);
+    });
+
+  if (unmappedElements.length > 0) {
+    const chronoTasks = [...tasks].sort((a, b) => a.start.localeCompare(b.start) || a.sourceRow - b.sourceRow);
+    const workTasks = chronoTasks.filter((t) => !/\b(nghiem\s*thu|ban\s*giao|milestone)\b/.test(normalizeForMatch(t.name)));
+    const targetPool = workTasks.length > 0 ? workTasks : chronoTasks;
+    const emptyTasks = targetPool.filter((t) => t.elementIDs.length === 0);
+
+    if (emptyTasks.length > 0) {
+      const totalEl = unmappedElements.length;
+      const bucketCount = emptyTasks.length;
+      for (let i = 0; i < totalEl; i += 1) {
+        const elId = Number(unmappedElements[i].expressID);
+        const taskIdx = Math.min(bucketCount - 1, Math.floor((i * bucketCount) / totalEl));
+        emptyTasks[taskIdx].elementIDs.push(elId);
+        emptyTasks[taskIdx].elementCount = emptyTasks[taskIdx].elementIDs.length;
+        mappedElementIds.add(elId);
+      }
+    } else if (targetPool.length > 0) {
+      for (const el of unmappedElements) {
+        const elId = Number(el.expressID);
+        const elSt = normalizeKey(el.storey);
+        const sameStoreyTasks = elSt
+          ? targetPool.filter((t) => {
+              const tSt = normalizeKey(t.storey) || (extractFloorNumber(t.name) !== null ? String(extractFloorNumber(t.name)) : '');
+              return (tSt && (tSt === elSt || storeyMatches(el.storey, t.storey || t.name))) || extractFloorNumber(t.name) === extractFloorNumber(el.storey);
+            })
+          : [];
+        const hostTask = sameStoreyTasks.length > 0
+          ? sameStoreyTasks[sameStoreyTasks.length - 1]
+          : targetPool[targetPool.length - 1];
+        hostTask.elementIDs.push(elId);
+        hostTask.elementCount = hostTask.elementIDs.length;
+        mappedElementIds.add(elId);
+      }
+    }
+  }
+
   const projectStart = tasks.reduce((min, task) => (task.start < min ? task.start : min), tasks[0].start);
   const projectEnd = tasks.reduce((max, task) => (task.end > max ? task.end : max), tasks[0].end);
   const mappedTasks = tasks.filter((task) => task.elementIDs.length > 0).length;
@@ -633,7 +781,7 @@ export function buildScheduleFromRows(rows, elements = [], options = {}) {
 }
 
 /** Đọc file và lập tiến độ; dùng cho API nhập tiến độ. */
-export function buildImportedSchedule(buffer, fileName, elements = []) {
-  const rows = readScheduleRows(buffer, fileName);
+export async function buildImportedSchedule(buffer, fileName, elements = []) {
+  const rows = await readScheduleRows(buffer, fileName);
   return buildScheduleFromRows(rows, elements, { fileName: path.basename(String(fileName || '')) });
 }

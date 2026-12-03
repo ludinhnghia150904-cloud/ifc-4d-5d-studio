@@ -120,7 +120,11 @@ export function buildWordDocument(data) {
     quantities,
     boq,
     elementEstimates = [],
+    elementQtoDetails = [],
     total,
+    summary206 = null,
+    hasRealRebar = false,
+    realRebarCount = 0,
     schedule,
     currentDate,
     rates = {},
@@ -165,28 +169,30 @@ export function buildWordDocument(data) {
         ['Tên file IFC', fileName || '—'],
         ['Số cấu kiện', formatNumberVi(quantities.totals.count, 0)],
         ['Đơn vị chiều dài trong IFC', `${unitLabel} (hệ số ${formatNumberVi(summary.lengthUnitScale ?? 1, 6)} về m)`],
-        ['Tổng thể tích bê tông', `${formatNumberVi(quantities.totals.volume)} m³`],
-        ['Tổng diện tích bề mặt', `${formatNumberVi(quantities.totals.area)} m²`],
-        ['Khối lượng thép ước lượng', `${formatNumberVi(quantities.totals.steelKg)} kg`],
-        ['Trọng lượng thép ước lượng', `${formatNumberVi(quantities.totals.steelKn)} kN`],
+        ['Tổng thể tích bê tông thực tế', `${formatNumberVi(quantities.totals.concreteVolume ?? quantities.totals.volume)} m³`],
+        [
+          hasRealRebar ? `Khối lượng thép thực tế (${formatNumberVi(realRebarCount, 0)} thanh IFC)` : 'Khối lượng thép ước lượng (hệ số)',
+          `${formatNumberVi(quantities.totals.steelKg)} kg (${formatNumberVi(quantities.totals.steelKg / 1000)} tấn)`,
+        ],
+        [
+          hasRealRebar ? 'Trọng lượng thép thực tế' : 'Trọng lượng thép ước lượng',
+          `${formatNumberVi(quantities.totals.steelKn)} kN`,
+        ],
         ['Số phương pháp thi công', formatNumberVi(methods.length, 0)],
         ['Tổng dự toán', formatVnd(total)],
       ],
       ['left', 'right']
     ),
 
-    heading('2. CƠ SỞ VÀ PHƯƠNG PHÁP TÍNH'),
+    heading('2. CƠ SỞ PHÁP LÝ VÀ PHƯƠNG PHÁP TÍNH'),
     para(
-      'Khối lượng được trích xuất trực tiếp từ hình học của mô hình IFC. Tọa độ đỉnh được đổi về hệ mét theo đơn vị chiều dài khai báo trong IfcUnitAssignment.'
+      `Căn cứ pháp lý: ${summary206?.legalBasis || 'Nghị định 206/2026/NĐ-CP; Thông tư 36/2026/TT-BXD; Định mức Thông tư 12/2021/TT-BXD & 09/2024/TT-BXD'}.`
     ),
     para(
-      'Thể tích cấu kiện được tính theo định lý phân kỳ trên lưới tam giác; diện tích là tổng diện tích các tam giác bề mặt. Đơn vị thể tích là m³, diện tích là m².'
+      `Bảng giá áp dụng: ${summary206?.priceBasis || rates.ghi_chu || 'Công bố giá Sở Xây dựng'}.`
     ),
     para(
-      'Khối lượng thép là giá trị ước lượng theo hệ số kg thép trên mỗi m³ bê tông của từng loại cấu kiện, dùng để tham khảo và không thay thế bảng thống kê thép chi tiết.'
-    ),
-    para(
-      `Đơn giá sử dụng để lập dự toán: ${rates.ghi_chu || 'bảng đơn giá mẫu, cần thay bằng đơn giá thực tế của dự án.'}`
+      'Đo bóc khối lượng tuân thủ Thông tư 36/2026/TT-BXD: ưu tiên trích xuất NetVolume, NetArea, Length từ Qto_*BaseQuantities, fallback về lưới Mesh 3D quy đổi mét; đơn vị chuẩn định mức gồm bê tông (m³), ván khuôn (100m²), cốt thép (tấn), xây/trát/sơn (m²). Trường hợp mô hình IFC chưa dựng chi tiết thép/ván khuôn sẽ áp dụng hệ số quy đổi phụ trợ và ghi chú rõ "ước tính theo hệ số".'
     ),
     para(
       'Tiến độ thi công được sinh tự động: nhóm cấu kiện theo tầng và loại cấu kiện, xếp tuần tự theo dây chuyền thi công, thời lượng tính từ khối lượng và năng suất mặc định, bỏ ngày Thứ 7 và Chủ nhật.'
@@ -240,49 +246,94 @@ export function buildWordDocument(data) {
       ]),
       ['left', 'right', 'right', 'right', 'right', 'right']
     ),
-    heading('5. KHỐI LƯỢNG THEO CÔNG TÁC'),
+    heading('5. ĐO BÓC KHỐI LƯỢNG & DỰ TOÁN CHI TIẾT THEO MÃ HIỆU ĐỊNH MỨC'),
     makeTable(
-      ['Công tác', 'Đơn vị', 'Khối lượng', 'Thép (kg)', 'Thép (kN)'],
-      quantities.byWork.map((row) => [
-        row.work,
-        row.unit,
-        formatNumberVi(row.quantity),
-        formatNumberVi(row.steelKg),
-        formatNumberVi(row.steelKn),
+      ['Mã hiệu ĐM', 'Tên công tác', 'ĐV', 'Khối lượng', 'Căn cứ / Diễn giải', 'Đơn giá (VNĐ)', 'Thành tiền (VNĐ)'],
+      boq.map((row) => [
+        row.code || row.ma,
+        row.mo_ta,
+        row.don_vi,
+        formatNumberVi(row.khoi_luong),
+        row.formulaNote || (row.isEstimated ? 'Ước tính theo hệ số' : 'Đo từ IFC'),
+        formatNumberVi(row.don_gia, 0),
+        formatNumberVi(row.thanh_tien, 0),
       ]),
-      ['left', 'center', 'right', 'right', 'right']
-    )
+      ['left', 'left', 'center', 'right', 'left', 'right', 'right'],
+      18
+    ),
+    ...(summary206
+      ? [
+          heading('5B. TỔNG HỢP DỰ TOÁN CHI PHÍ XÂY DỰNG (NĐ 206/2026/NĐ-CP)'),
+          makeTable(
+            ['Khoản mục chi phí', 'Ký hiệu / Tỷ lệ', 'Giá trị (VNĐ)'],
+            [
+              ['Chi phí Vật liệu (VL)', 'VL', formatVnd(summary206.VL)],
+              ['Chi phí Nhân công (NC)', 'NC', formatVnd(summary206.NC)],
+              ['Chi phí Máy thi công (M)', 'M', formatVnd(summary206.M)],
+              ['Chi phí trực tiếp (T = VL + NC + M)', 'T', formatVnd(summary206.T)],
+              ['Chi phí chung', `${summary206.rates?.cpcRate ?? 0}% × T`, formatVnd(summary206.cpc)],
+              ['Nhà tạm tại hiện trường', `${summary206.rates?.ntRate ?? 0}% × T`, formatVnd(summary206.nt)],
+              ['Chi phí không XĐKL từ thiết kế', `${summary206.rates?.kxdRate ?? 0}% × T`, formatVnd(summary206.kxd)],
+              ['Tổng chi phí gián tiếp (GT)', 'GT', formatVnd(summary206.GT)],
+              ['Thu nhập chịu thuế tính trước (TL)', `${summary206.rates?.tlRate ?? 0}% × (T+GT)`, formatVnd(summary206.TL)],
+              ['Chi phí xây dựng trước thuế', 'T + GT + TL', formatVnd(summary206.G_truoc_thue)],
+              ['Thuế GTGT', `${summary206.rates?.vatRate ?? 8}%`, formatVnd(summary206.GTGT)],
+              ['TỔNG CHI PHÍ XÂY DỰNG SAU THUẾ (G_xd)', 'T + GT + TL + GTGT', formatVnd(summary206.G_xd)],
+            ],
+            ['left', 'center', 'right'],
+            19
+          ),
+        ]
+      : [])
   );
 
-  const detail = [
-    heading('6. BẢNG CẤU KIỆN VÀ DỰ TOÁN CHI TIẾT'),
-    para(
-      'Thành tiền từng cấu kiện = khối lượng công tác × đơn giá công tác + khối lượng thép ước lượng × đơn giá thép. Đơn vị: m³, m², cái, kg, VNĐ.'
-    ),
-    makeTable(
-      ['STT', 'Tên cấu kiện', 'IfcClass', 'Tầng', 'V (m³)', 'A (m²)', 'Công tác', 'KL', 'ĐVT', 'Thép (kg)', 'Thành tiền (VNĐ)'],
-      elementEstimates.map((row) => [
+  const elRowsForWord = elementQtoDetails.length > 0
+    ? elementQtoDetails.map((row) => [
         row.index,
+        row.ifcLabel || row.ifcType,
         row.name || '(không tên)',
-        row.ifcType,
         row.storey || '—',
+        row.mainCode || '—',
+        formatNumberVi(row.netVolume),
+        formatNumberVi(row.netArea),
+        formatNumberVi(row.formworkM2),
+        formatNumberVi(row.formwork100m2, 4),
+        formatNumberVi(row.steelKg),
+        formatNumberVi(row.totalCost, 0),
+      ])
+    : elementEstimates.map((row) => [
+        row.index,
+        row.ifcType,
+        row.name || '(không tên)',
+        row.storey || '—',
+        row.work,
         formatNumberVi(row.volume),
         formatNumberVi(row.area),
-        row.work,
-        formatNumberVi(row.quantity),
-        row.unit,
+        '—',
+        '—',
         formatNumberVi(row.steelKg),
         formatNumberVi(row.cost, 0),
-      ]),
-      ['right', 'left', 'left', 'left', 'right', 'right', 'left', 'right', 'center', 'right', 'right'],
-      16
+      ]);
+
+  const detail = [
+    heading('6. BẢNG KHỐI LƯỢNG & VÁN KHUÔN CHI TIẾT TỪNG CẤU KIỆN'),
+    para(
+      hasRealRebar
+        ? `Chi tiết từng cấu kiện (Cột, Dầm, Sàn, Móng, Tường...): thể tích bê tông (m³), diện tích bề mặt (m²), ván khuôn riêng của cấu kiện (m² & 100m²); cốt thép đo trực tiếp từ ${formatNumberVi(realRebarCount, 0)} thanh IfcReinforcingBar.`
+        : 'Chi tiết từng cấu kiện (Cột, Dầm, Sàn, Móng, Tường...): thể tích (m³), diện tích (m²), ván khuôn riêng của từng cấu kiện (m² & 100m²) và thép ước tính theo hệ số.'
+    ),
+    makeTable(
+      ['STT', 'Loại', 'Tên cấu kiện', 'Tầng', 'Mã ĐM', 'V (m³)', 'S (m²)', 'VK (m²)', 'VK (100m²)', 'Thép (kg)', 'Thành tiền (đ)'],
+      elRowsForWord,
+      ['right', 'left', 'left', 'left', 'center', 'right', 'right', 'right', 'right', 'right', 'right'],
+      15
     ),
     new Paragraph({
       spacing: { before: 160, after: 120 },
       alignment: AlignmentType.RIGHT,
       children: [
         new TextRun({
-          text: `Tổng dự toán chi tiết: ${formatVnd(elementEstimates.reduce((sum, row) => sum + row.cost, 0))}`,
+          text: `Tổng chi phí trực tiếp cấu kiện: ${formatVnd((elementQtoDetails.length > 0 ? elementQtoDetails : elementEstimates).reduce((sum, row) => sum + (row.totalCost ?? row.cost ?? 0), 0))}`,
           bold: true,
           font: FONT,
           size: 24,

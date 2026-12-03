@@ -4,6 +4,8 @@
 
 export const CONSTRUCTION_ORDER = [
   'IFCFOOTING',
+  'IFCREINFORCINGBAR',
+  'IFCREINFORCINGMESH',
   'IFCCOLUMN',
   'IFCBEAM',
   'IFCSLAB',
@@ -22,6 +24,8 @@ export const CONSTRUCTION_ORDER = [
 
 export const TYPE_LABELS = {
   IFCFOOTING: 'Móng',
+  IFCREINFORCINGBAR: 'Cốt thép thanh',
+  IFCREINFORCINGMESH: 'Cốt thép lưới',
   IFCCOLUMN: 'Cột',
   IFCBEAM: 'Dầm',
   IFCSLAB: 'Sàn',
@@ -54,6 +58,8 @@ export const DEFAULT_PRODUCTIVITY = {
   IFCPLATE: { metric: 'area', perDay: 20, unit: 'm²' },
   IFCMEMBER: { metric: 'volume', perDay: 5, unit: 'm³' },
   IFCBUILDINGELEMENTPROXY: { metric: 'volume', perDay: 5, unit: 'm³' },
+  IFCREINFORCINGBAR: { metric: 'volume', perDay: 0.5, unit: 'm³' },
+  IFCREINFORCINGMESH: { metric: 'volume', perDay: 0.5, unit: 'm³' },
   IFCOPENINGELEMENT: { metric: 'count', perDay: 8, unit: 'cái' },
   default: { metric: 'volume', perDay: 5, unit: 'm³' },
 };

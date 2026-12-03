@@ -383,25 +383,67 @@ function mount5DProFeatures() {
   const liveVal = el('strong', '', '0 VNĐ (0%)');
   liveCashStrip.append(liveLbl, liveVal);
 
+  const nd206Box = el('div', 'nd206-summary-box');
+  nd206Box.id = 'nd206-summary-box';
+  nd206Box.hidden = true;
+
   const proBar = el('div', 'pro-bar');
   proBar.id = 'pro-5d-controls';
-  const btnRates = el('button', '', '⚙️ Đơn giá & Định mức');
+  const btnRates = el('button', '', '⚙️ Dự toán NĐ 206 · Định mức & Giá SXD');
   btnRates.type = 'button';
   btnRates.id = 'btn-open-rates';
+
+  const btnElQto = el('button', '', '📋 Chi tiết từng cấu kiện & VK');
+  btnElQto.type = 'button';
+  btnElQto.id = 'btn-open-element-qto';
+  btnElQto.title = 'Xem khối lượng bê tông, diện tích, ván khuôn & chi phí riêng cho từng cấu kiện (Cột, Dầm, Sàn...)';
 
   const btnScurve = el('button', 'btn-accent', '📈 Dòng tiền S-Curve');
   btnScurve.type = 'button';
   btnScurve.id = 'btn-open-scurve';
 
-  proBar.append(btnRates, btnScurve);
+  proBar.append(btnRates, btnElQto, btnScurve);
 
   card.insertBefore(qtoChip, qtyContainer);
   const exportBar = card.querySelector('.export-bar');
   if (exportBar) {
+    card.insertBefore(nd206Box, exportBar);
     card.insertBefore(liveCashStrip, exportBar);
     card.insertBefore(proBar, exportBar);
   } else {
-    card.append(liveCashStrip, proBar);
+    card.append(nd206Box, liveCashStrip, proBar);
+  }
+
+  function renderNd206SummaryBox(qtyPayload) {
+    const s = qtyPayload?.summary206;
+    if (!s) {
+      nd206Box.hidden = true;
+      nd206Box.replaceChildren();
+      return;
+    }
+    nd206Box.hidden = false;
+    nd206Box.replaceChildren();
+
+    const head = el('div', 'nd206-head');
+    head.append(
+      el('strong', '', 'Tổng hợp Dự toán NĐ 206/2026 & TT 36/2026'),
+      el('span', 'nd206-badge', qtyPayload.hasRealRebar ? `Thép 3D thật (${qtyPayload.realRebarCount} thanh)` : 'Thép/VK ước tính theo hệ số')
+    );
+    const grid = el('div', 'nd206-grid');
+    const items = [
+      ['Chi phí trực tiếp (T = VL+NC+M)', `${intFmt.format(s.T)} đ`],
+      [`Chi phí gián tiếp (GT)`, `${intFmt.format(s.GT)} đ`],
+      [`Thu nhập chịu thuế (TL ${s.rates?.tlRate ?? 5.5}%)`, `${intFmt.format(s.TL)} đ`],
+      [`Thuế GTGT (${s.rates?.vatRate ?? 8}%)`, `${intFmt.format(s.GTGT)} đ`],
+    ];
+    for (const [k, v] of items) {
+      const r = el('div', 'nd206-row');
+      r.append(el('span', '', k), el('strong', '', v));
+      grid.appendChild(r);
+    }
+    const foot = el('div', 'nd206-total');
+    foot.append(el('span', '', `TỔNG CHI PHÍ XÂY DỰNG (G_xd · ${s.projectTypeLabel})`), el('strong', '', `${intFmt.format(s.G_xd)} VNĐ`));
+    nd206Box.append(head, grid, foot);
   }
 
   function updateLiveCashStrip() {
@@ -448,10 +490,11 @@ function mount5DProFeatures() {
       for (const item of model.elements) {
         try {
           const props = await worker.getProperties(item.expressID);
-          const { qtoVolume, qtoArea } = extractQtoFromPsets(props?.psets, scale);
-          if (qtoVolume > 0 || qtoArea > 0) {
+          const { qtoVolume, qtoArea, qtoLength } = extractQtoFromPsets(props?.psets, scale);
+          if (qtoVolume > 0 || qtoArea > 0 || qtoLength > 0) {
             if (qtoVolume > 0) item.qtoVolume = qtoVolume;
             if (qtoArea > 0) item.qtoArea = qtoArea;
+            if (qtoLength > 0) item.qtoLength = qtoLength;
             found += 1;
           }
         } catch {}
@@ -475,11 +518,13 @@ function mount5DProFeatures() {
     if (!m) {
       cachedCashflow = null;
       updateLiveCashStrip();
+      renderNd206SummaryBox(null);
       return;
     }
     syncQtoQuantities(true);
   });
-  window.addEventListener('ifc-studio-quantities', () => {
+  window.addEventListener('ifc-studio-quantities', (ev) => {
+    renderNd206SummaryBox(ev.detail || studio()?.state?.quantities);
     refreshCashflow();
   });
   window.addEventListener('ifc-studio-schedule', () => {
@@ -494,169 +539,756 @@ function mount5DProFeatures() {
     if (!scurveModal.hidden) renderScurveModal();
   });
 
-  // ---------------- Modal Chỉnh Đơn Giá & Hệ Số Thép ----------------
+  // ---------------- Modal Dự toán NĐ 206 · Định mức TT 12 & 09 · Bảng giá SXD · Chiết tính ----------------
   const ratesModal = createModalShell(
     'rates-editor-modal',
-    'Chỉnh sửa Bảng đơn giá & Hệ số cốt thép (5D)',
-    'Cập nhật trực tiếp vào bim tc/data/don_gia.json và tự động tính lại toàn bộ dự toán & dòng tiền.'
+    'Dự toán 5D (NĐ 206/2026) · Định mức (TT 12 & 09) · Bảng giá Sở Xây dựng',
+    'Thiết lập Loại công trình, Thuế GTGT, Ánh xạ Định mức IFC, Bảng giá địa phương (Import Excel/CSV) & Chiết tính đơn giá.'
   );
+
+  let activeEstTab = 'nd206';
 
   async function openRatesModal() {
     ratesModal.hidden = false;
-    ratesModal.body.replaceChildren(el('p', 'hint', 'Đang tải bảng đơn giá…'));
+    ratesModal.body.replaceChildren(el('p', 'hint', 'Đang tải dữ liệu định mức, bảng giá & cấu hình NĐ 206…'));
     ratesModal.foot.replaceChildren();
 
-    let rates;
+    let estState;
     try {
-      const resp = await fetch('/api/rates');
-      rates = await resp.json();
+      const resp = await fetch('/api/estimation/state');
+      estState = await resp.json();
+      if (!resp.ok || !estState.ok) throw new Error(estState.error || `HTTP ${resp.status}`);
     } catch (err) {
-      ratesModal.body.replaceChildren(el('p', 'preview-error', `Lỗi tải đơn giá: ${err.message}`));
+      ratesModal.body.replaceChildren(el('p', 'preview-error', `Lỗi tải dữ liệu dự toán: ${err.message}`));
       return;
     }
 
-    ratesModal.body.replaceChildren();
-    const items = Array.isArray(rates.items) ? rates.items.map((x) => ({ ...x })) : [];
-    const steelRatio = { ...(rates.steelRatio || {}) };
+    const { norms, prices, config } = estState;
+    const normMap = norms.norms || {};
+    const normList = Object.values(normMap);
+    const mapping = structuredClone(norms.ifcMapping || {});
+    const priceItems = (prices.items || []).map((x) => ({ ...x }));
+    const cfg = structuredClone(config);
+
+    function renderTabs() {
+      ratesModal.body.replaceChildren();
+      ratesModal.foot.replaceChildren();
+
+      const tabBar = el('div', 'est-tab-bar');
+      const tabs = [
+        { key: 'nd206', label: '📊 Tổng hợp NĐ 206 & Hệ số QTO' },
+        { key: 'norms', label: '📘 Ánh xạ Định mức (TT 12 & 09)' },
+        { key: 'prices', label: '💰 Bảng giá Sở Xây dựng' },
+        { key: 'breakdown', label: '🧾 Chiết tính đơn giá' },
+      ];
+      for (const t of tabs) {
+        const b = el('button', activeEstTab === t.key ? 'active' : '', t.label);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          activeEstTab = t.key;
+          renderTabs();
+        });
+        tabBar.appendChild(b);
+      }
+      ratesModal.body.appendChild(tabBar);
+
+      const pane = el('div', 'est-tab-pane');
+      ratesModal.body.appendChild(pane);
+
+      if (activeEstTab === 'nd206') {
+        const formGrid = el('div', 'est-form-grid');
+
+        const lblType = el('label', '', 'Loại công trình (tra tỷ lệ GT & TL theo NĐ 206/2026)');
+        const selType = document.createElement('select');
+        for (const [k, v] of Object.entries(cfg.indirectRates || {})) {
+          const opt = document.createElement('option');
+          opt.value = k;
+          opt.textContent = v.label;
+          if (k === cfg.projectType) opt.selected = true;
+          selType.appendChild(opt);
+        }
+        lblType.appendChild(selType);
+
+        const lblVat = el('label', '', 'Thuế suất GTGT (%) — mặc định 8% hoặc 10%');
+        const inVat = document.createElement('input');
+        inVat.type = 'number';
+        inVat.step = '0.5';
+        inVat.min = '0';
+        inVat.max = '20';
+        inVat.value = String(cfg.vatRate ?? 8);
+        lblVat.appendChild(inVat);
+
+        const activePreset = cfg.customRates || cfg.indirectRates?.[cfg.projectType] || { cpc: 7.3, nt: 1.1, kxd: 2.0, tl: 5.5 };
+        const rateInputs = {};
+        const rateDefs = [
+          ['cpc', 'Chi phí chung (% × T)'],
+          ['nt', 'Nhà tạm hiện trường (% × T)'],
+          ['kxd', 'CP không XĐKL từ TK (% × T)'],
+          ['tl', 'Thu nhập chịu thuế TL (% × (T+GT))'],
+        ];
+        for (const [rk, rl] of rateDefs) {
+          const lb = el('label', '', rl);
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.step = '0.1';
+          inp.min = '0';
+          inp.value = String(activePreset[rk] ?? 0);
+          rateInputs[rk] = inp;
+          lb.appendChild(inp);
+          formGrid.appendChild(lb);
+        }
+
+        selType.addEventListener('change', () => {
+          const p = cfg.indirectRates?.[selType.value];
+          if (p) {
+            rateInputs.cpc.value = String(p.cpc);
+            rateInputs.nt.value = String(p.nt);
+            rateInputs.kxd.value = String(p.kxd);
+            rateInputs.tl.value = String(p.tl);
+          }
+        });
+
+        const topRow = el('div', 'est-form-grid');
+        topRow.append(lblType, lblVat);
+        pane.append(topRow, formGrid);
+
+        const qtoTitle = el('h4', '', 'Hệ số quy đổi phụ trợ QTO (khi mô hình IFC chưa dựng thép 3D hoặc ván khuôn)');
+        qtoTitle.style.margin = '14px 0 8px';
+        const qtoGrid = el('div', 'steel-grid');
+        const srInputs = {};
+        for (const tp of ['IFCCOLUMN', 'IFCBEAM', 'IFCSLAB', 'IFCFOOTING', 'IFCSTAIR', 'IFCROOF', 'IFCWALL']) {
+          const lb = el('label', '', `Thép ${tp} (kg/m³)`);
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.step = '5';
+          inp.min = '0';
+          inp.value = String(cfg.qtoFactors?.steelRatio?.[tp] ?? 0);
+          srInputs[tp] = inp;
+          lb.appendChild(inp);
+          qtoGrid.appendChild(lb);
+        }
+        const fwInputs = {};
+        for (const tp of ['IFCCOLUMN', 'IFCBEAM', 'IFCSLAB', 'IFCFOOTING', 'IFCSTAIR', 'IFCROOF']) {
+          const lb = el('label', '', `Ván khuôn ${tp} (m²/m²)`);
+          const inp = document.createElement('input');
+          inp.type = 'number';
+          inp.step = '0.05';
+          inp.min = '0';
+          inp.value = String(cfg.qtoFactors?.formworkRatio?.[tp] ?? 0.75);
+          fwInputs[tp] = inp;
+          lb.appendChild(inp);
+          qtoGrid.appendChild(lb);
+        }
+        pane.append(qtoTitle, qtoGrid);
+
+        const s206 = studio()?.state?.quantities?.summary206;
+        if (s206) {
+          const tbl = el('table', 'rates-table');
+          tbl.style.marginTop = '12px';
+          const tb = el('tbody');
+          for (const [n, f, v] of [
+            ['Chi phí trực tiếp (T = VL + NC + M)', `${intFmt.format(s206.VL)} + ${intFmt.format(s206.NC)} + ${intFmt.format(s206.M)}`, `${intFmt.format(s206.T)} VNĐ`],
+            ['Chi phí gián tiếp (GT = CPC + NT + KXD)', `${intFmt.format(s206.cpc)} + ${intFmt.format(s206.nt)} + ${intFmt.format(s206.kxd)}`, `${intFmt.format(s206.GT)} VNĐ`],
+            ['Thu nhập chịu thuế tính trước (TL)', `${s206.rates?.tlRate}% × (T + GT)`, `${intFmt.format(s206.TL)} VNĐ`],
+            ['Thuế GTGT', `${s206.rates?.vatRate}%`, `${intFmt.format(s206.GTGT)} VNĐ`],
+            ['TỔNG CHI PHÍ XÂY DỰNG SAU THUẾ (G_xd)', 'T + GT + TL + GTGT', `${intFmt.format(s206.G_xd)} VNĐ`],
+          ]) {
+            const tr = el('tr');
+            tr.append(el('td', '', n), el('td', '', f), el('td', '', v));
+            tb.appendChild(tr);
+          }
+          tbl.appendChild(tb);
+          pane.appendChild(tbl);
+        }
+
+        const btnSaveCfg = el('button', 'btn-primary', 'Lưu Cấu hình NĐ 206 & Tính lại');
+        btnSaveCfg.type = 'button';
+        btnSaveCfg.addEventListener('click', async () => {
+          btnSaveCfg.disabled = true;
+          try {
+            const nextSteel = {};
+            for (const [k, inp] of Object.entries(srInputs)) nextSteel[k] = Math.max(0, Number(inp.value) || 0);
+            const nextFw = {};
+            for (const [k, inp] of Object.entries(fwInputs)) nextFw[k] = Math.max(0, Number(inp.value) || 0);
+            const resp = await fetch('/api/estimation/config', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                projectType: selType.value,
+                vatRate: Math.max(0, Number(inVat.value) || 0),
+                customRates: {
+                  cpc: Math.max(0, Number(rateInputs.cpc.value) || 0),
+                  nt: Math.max(0, Number(rateInputs.nt.value) || 0),
+                  kxd: Math.max(0, Number(rateInputs.kxd.value) || 0),
+                  tl: Math.max(0, Number(rateInputs.tl.value) || 0),
+                },
+                qtoFactors: { ...cfg.qtoFactors, steelRatio: nextSteel, formworkRatio: nextFw },
+              }),
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.error || `HTTP ${resp.status}`);
+            await studio()?.recomputeQuantities?.();
+            studio()?.setStatus?.('Đã cập nhật cấu hình NĐ 206/2026 & hệ số QTO.');
+            await openRatesModal();
+          } catch (e) {
+            studio()?.setStatus?.(`Lỗi lưu cấu hình: ${e.message}`, true);
+          } finally {
+            btnSaveCfg.disabled = false;
+          }
+        });
+        const btnClose = el('button', '', 'Đóng');
+        btnClose.type = 'button';
+        btnClose.addEventListener('click', ratesModal.close);
+        ratesModal.foot.append(el('span', 'hint', norms.legalBasis || ''), btnClose, btnSaveCfg);
+      } else if (activeEstTab === 'norms') {
+        const tbl = el('table', 'rates-table');
+        const thead = el('thead');
+        const hr = el('tr');
+        for (const h of ['Loại cấu kiện IFC', 'ĐM Công tác chính', 'ĐM Cốt thép (AG)', 'ĐM Ván khuôn (AF)']) {
+          hr.appendChild(el('th', '', h));
+        }
+        thead.appendChild(hr);
+        const tbody = el('tbody');
+        tbl.append(thead, tbody);
+
+        const makeNormSel = (ifcType, slot) => {
+          const sel = document.createElement('select');
+          const empty = document.createElement('option');
+          empty.value = '';
+          empty.textContent = '— Không áp dụng —';
+          sel.appendChild(empty);
+          for (const n of normList) {
+            const opt = document.createElement('option');
+            opt.value = n.code;
+            opt.textContent = `${n.code} — ${n.name} (${n.unit})`;
+            if (mapping[ifcType]?.[slot] === n.code) opt.selected = true;
+            sel.appendChild(opt);
+          }
+          sel.addEventListener('change', () => {
+            mapping[ifcType] ||= {};
+            if (sel.value) mapping[ifcType][slot] = sel.value;
+            else delete mapping[ifcType][slot];
+          });
+          return sel;
+        };
+
+        for (const tp of Object.keys(mapping)) {
+          const tr = el('tr');
+          tr.appendChild(el('td', '', tp));
+          const td1 = el('td');
+          td1.appendChild(makeNormSel(tp, 'main'));
+          const td2 = el('td');
+          td2.appendChild(makeNormSel(tp, 'rebar'));
+          const td3 = el('td');
+          td3.appendChild(makeNormSel(tp, 'formwork'));
+          tr.append(td1, td2, td3);
+          tbody.appendChild(tr);
+        }
+        pane.appendChild(tbl);
+
+        const btnSaveMap = el('button', 'btn-primary', 'Lưu Ánh xạ Định mức & Tính lại');
+        btnSaveMap.type = 'button';
+        btnSaveMap.addEventListener('click', async () => {
+          btnSaveMap.disabled = true;
+          try {
+            const resp = await fetch('/api/estimation/norms/mapping', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ifcMapping: mapping }),
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.error || `HTTP ${resp.status}`);
+            await studio()?.recomputeQuantities?.();
+            studio()?.setStatus?.('Đã lưu ánh xạ mã hiệu định mức TT 12/2021 & 09/2024.');
+            ratesModal.close();
+          } catch (e) {
+            studio()?.setStatus?.(`Lỗi lưu định mức: ${e.message}`, true);
+          } finally {
+            btnSaveMap.disabled = false;
+          }
+        });
+        const btnClose = el('button', '', 'Đóng');
+        btnClose.type = 'button';
+        btnClose.addEventListener('click', ratesModal.close);
+        ratesModal.foot.append(el('span', 'hint', 'Chỉnh ánh xạ từ IfcClass sang mã hiệu AF/AG/AE/AK.'), btnClose, btnSaveMap);
+      } else if (activeEstTab === 'prices') {
+        const topTools = el('div', 'est-price-tools');
+        const selReg = document.createElement('select');
+        for (const [rk, rv] of Object.entries(prices.regions || {})) {
+          const opt = document.createElement('option');
+          opt.value = rk;
+          opt.textContent = rv.name;
+          if (rk === prices.activeRegion) opt.selected = true;
+          selReg.appendChild(opt);
+        }
+        const inRef = document.createElement('input');
+        inRef.type = 'text';
+        inRef.value = prices.announcementRef || '';
+        inRef.placeholder = 'Số công bố giá Sở Xây dựng…';
+
+        const impLabel = el('label', 'btn-accent model-pick-file-btn', '📥 Import Excel / CSV');
+        const impIn = document.createElement('input');
+        impIn.type = 'file';
+        impIn.accept = '.xlsx,.xls,.csv';
+        impIn.hidden = true;
+        impLabel.appendChild(impIn);
+        impIn.addEventListener('change', async (ev) => {
+          const f = ev.target.files?.[0];
+          ev.target.value = '';
+          if (!f) return;
+          const fd = new FormData();
+          fd.append('file', f);
+          const r = await fetch('/api/estimation/prices/import', { method: 'POST', body: fd });
+          const j = await r.json();
+          if (r.ok && j.ok) {
+            await studio()?.recomputeQuantities?.();
+            studio()?.setStatus?.(`Đã import bảng giá (${j.updatedCount} cập nhật, ${j.addedCount} thêm mới).`);
+            await openRatesModal();
+          } else {
+            studio()?.setStatus?.(`Lỗi import bảng giá: ${j.error || r.status}`, true);
+          }
+        });
+
+        const tplLink = el('a', 'template-link', 'Tải mẫu CSV');
+        tplLink.href = '/api/estimation/prices/template';
+        tplLink.download = 'mau-bang-gia-sxd.csv';
+
+        topTools.append(selReg, inRef, impLabel, tplLink);
+        pane.appendChild(topTools);
+
+        const tbl = el('table', 'rates-table');
+        const thead = el('thead');
+        const hr = el('tr');
+        for (const h of ['Loại', 'Mã VT/NC/M', 'Tên vật tư / Nhân công / Ca máy', 'Đơn vị', 'Đơn giá (VNĐ)']) {
+          hr.appendChild(el('th', '', h));
+        }
+        thead.appendChild(hr);
+        const tbody = el('tbody');
+        tbl.append(thead, tbody);
+
+        for (const it of priceItems) {
+          const tr = el('tr');
+          tr.append(el('td', '', it.type), el('td', '', it.id));
+          const tdN = el('td');
+          const inN = document.createElement('input');
+          inN.value = it.name;
+          inN.addEventListener('input', () => (it.name = inN.value));
+          tdN.appendChild(inN);
+          const tdU = el('td');
+          tdU.style.width = '80px';
+          tdU.textContent = it.unit;
+          const tdP = el('td');
+          tdP.style.width = '145px';
+          const inP = document.createElement('input');
+          inP.type = 'number';
+          inP.min = '0';
+          inP.step = '100';
+          inP.value = String(it.price ?? 0);
+          inP.addEventListener('input', () => (it.price = Math.max(0, Number(inP.value) || 0)));
+          tdP.appendChild(inP);
+          tr.append(tdN, tdU, tdP);
+          tbody.appendChild(tr);
+        }
+        pane.appendChild(tbl);
+
+        const btnSavePrice = el('button', 'btn-primary', 'Lưu Bảng giá SXD & Tính lại');
+        btnSavePrice.type = 'button';
+        btnSavePrice.addEventListener('click', async () => {
+          btnSavePrice.disabled = true;
+          try {
+            const resp = await fetch('/api/estimation/prices', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ activeRegion: selReg.value, announcementRef: inRef.value, items: priceItems }),
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.error || `HTTP ${resp.status}`);
+            await studio()?.recomputeQuantities?.();
+            studio()?.setStatus?.('Đã lưu bảng giá địa phương và tính lại đơn giá chi tiết từng công tác.');
+            ratesModal.close();
+          } catch (e) {
+            studio()?.setStatus?.(`Lỗi lưu bảng giá: ${e.message}`, true);
+          } finally {
+            btnSavePrice.disabled = false;
+          }
+        });
+        const btnClose = el('button', '', 'Đóng');
+        btnClose.type = 'button';
+        btnClose.addEventListener('click', ratesModal.close);
+        ratesModal.foot.append(el('span', 'hint', 'Đơn giá chi tiết từng mã hiệu tự động nhân với hệ số khu vực.'), btnClose, btnSavePrice);
+      } else {
+        const bds = studio()?.state?.quantities?.unitBreakdowns || [];
+        if (!bds.length) {
+          pane.appendChild(el('p', 'hint', 'Mở file .ifc để xem bảng Chiết tính đơn giá chi tiết cho các công tác của công trình.'));
+        } else {
+          const tbl = el('table', 'rates-table');
+          const thead = el('thead');
+          const hr = el('tr');
+          for (const h of ['Mã ĐM', 'Tên công tác', 'ĐV', 'ĐG Vật liệu', 'ĐG Nhân công', 'ĐG Máy TC', 'Đơn giá tổng hợp']) {
+            hr.appendChild(el('th', '', h));
+          }
+          thead.appendChild(hr);
+          const tbody = el('tbody');
+          for (const bd of bds) {
+            const tr = el('tr');
+            tr.append(
+              el('td', '', bd.code),
+              el('td', '', bd.name),
+              el('td', '', bd.unit),
+              el('td', '', intFmt.format(bd.dgVL)),
+              el('td', '', intFmt.format(bd.dgNC)),
+              el('td', '', intFmt.format(bd.dgM)),
+              el('td', '', intFmt.format(bd.unitPrice))
+            );
+            tbody.appendChild(tr);
+          }
+          tbl.append(thead, tbody);
+          pane.appendChild(tbl);
+        }
+        const btnClose = el('button', 'btn-primary', 'Đóng');
+        btnClose.type = 'button';
+        btnClose.addEventListener('click', ratesModal.close);
+        ratesModal.foot.append(el('span', 'hint', 'Chiết tính đầy đủ từng hao phí VL/NC/M có sẵn trong file Excel xuất ra.'), btnClose);
+      }
+    }
+
+    renderTabs();
+  }
+
+  // Nút In / Xuất PDF ngay trong cửa sổ Xem trước báo cáo
+  const previewTabsBar = document.querySelector('#preview-modal .preview-tabs');
+  if (previewTabsBar && !document.getElementById('btn-export-pdf-print')) {
+    const btnPdf = el('button', 'btn-accent', '🖨️ In / Xuất PDF');
+    btnPdf.type = 'button';
+    btnPdf.id = 'btn-export-pdf-print';
+    btnPdf.style.marginLeft = 'auto';
+    btnPdf.addEventListener('click', () => {
+      window.print();
+    });
+    previewTabsBar.appendChild(btnPdf);
+  }
+
+  btnRates.addEventListener('click', openRatesModal);
+
+  // ---------------- Modal Chi Tiết Từng Cấu Kiện (Bê tông + Ván khuôn + Cốt thép riêng) ----------------
+  const elQtoModal = createModalShell(
+    'element-qto-modal',
+    'Chi tiết Khối lượng & Ván khuôn từng Cấu kiện',
+    'Xem riêng từng cấu kiện (từng Cột, Dầm, Sàn, Móng, Tường...). Click vào 1 dòng để zoom thẳng tới cấu kiện trên mô hình 3D.'
+  );
+
+  function openElementQtoModal() {
+    elQtoModal.hidden = false;
+    elQtoModal.body.replaceChildren();
+    elQtoModal.foot.replaceChildren();
+
+    const st = studio();
+    const details = st?.state?.quantities?.elementQtoDetails || [];
+    if (!details.length) {
+      elQtoModal.body.appendChild(el('p', 'preview-loading', 'Hãy mở file .ifc để xem khối lượng từng cấu kiện.'));
+      return;
+    }
+
+    const filterRow = el('div', 'est-price-tools');
+    const selType = document.createElement('select');
+    const allOpt = document.createElement('option');
+    allOpt.value = '';
+    allOpt.textContent = `Tất cả loại (${details.length} cấu kiện)`;
+    selType.appendChild(allOpt);
+
+    const typeCounts = new Map();
+    for (const d of details) {
+      const k = d.ifcType;
+      const cur = typeCounts.get(k) || { label: d.ifcLabel || k, count: 0 };
+      cur.count += 1;
+      typeCounts.set(k, cur);
+    }
+    for (const [k, v] of typeCounts.entries()) {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = `${v.label} (${k}) — ${v.count}`;
+      selType.appendChild(opt);
+    }
+
+    const selStorey = document.createElement('select');
+    const stAll = document.createElement('option');
+    stAll.value = '';
+    stAll.textContent = 'Tất cả tầng';
+    selStorey.appendChild(stAll);
+    const storeys = [...new Set(details.map((d) => d.storey).filter(Boolean))].sort();
+    for (const s of storeys) {
+      const opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s;
+      selStorey.appendChild(opt);
+    }
+
+    const inSearch = document.createElement('input');
+    inSearch.type = 'search';
+    inSearch.placeholder = 'Tìm tên cấu kiện…';
+
+    filterRow.append(selType, selStorey, inSearch);
+
+    const sumStrip = el('div', 'nd206-summary-box');
+    const tblWrap = el('div', 'gantt-table-wrap');
+    tblWrap.style.maxHeight = '52vh';
+    tblWrap.style.overflow = 'auto';
 
     const tbl = el('table', 'rates-table');
     const thead = el('thead');
     const hr = el('tr');
-    for (const h of ['Mã hạng mục', 'Nội dung công tác', 'Đơn vị', 'Đơn giá (VNĐ)', '']) {
+    for (const h of ['STT', 'Loại', 'Tên cấu kiện', 'Tầng', 'Mã ĐM', 'Thể tích (m³)', 'Diện tích (m²)', 'Ván khuôn (m²)', 'VK (100m²)', 'Thép (kg)', 'Thành tiền (đ)']) {
       hr.appendChild(el('th', '', h));
     }
     thead.appendChild(hr);
     const tbody = el('tbody');
     tbl.append(thead, tbody);
+    tblWrap.appendChild(tbl);
 
-    function renderRateRows() {
+    function renderRows() {
+      const tp = selType.value;
+      const sy = selStorey.value;
+      const q = inSearch.value.trim().toLowerCase();
+      const filtered = details.filter((d) => {
+        if (tp && d.ifcType !== tp) return false;
+        if (sy && d.storey !== sy) return false;
+        if (q && !`${d.name} ${d.ifcLabel} ${d.globalId}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const sumV = filtered.reduce((s, d) => s + (d.netVolume || 0), 0);
+      const sumA = filtered.reduce((s, d) => s + (d.netArea || 0), 0);
+      const sumFw = filtered.reduce((s, d) => s + (d.formworkM2 || 0), 0);
+      const sumSt = filtered.reduce((s, d) => s + (d.steelKg || 0), 0);
+      const sumCost = filtered.reduce((s, d) => s + (d.totalCost || 0), 0);
+
+      sumStrip.replaceChildren();
+      const kpis = el('div', 'nd206-grid');
+      for (const [k, v] of [
+        ['Số cấu kiện đang lọc', `${intFmt.format(filtered.length)} cấu kiện`],
+        ['Tổng thể tích (m³)', `${decFmt.format(sumV)} m³`],
+        ['Tổng Ván khuôn riêng', `${decFmt.format(sumFw)} m² (${decFmt.format(sumFw / 100)} × 100m²)`],
+        ['Tổng Thành tiền', `${intFmt.format(sumCost)} VNĐ`],
+      ]) {
+        const r = el('div', 'nd206-row');
+        r.append(el('span', '', k), el('strong', '', v));
+        kpis.appendChild(r);
+      }
+      if (sumSt > 0 || sumA > 0) {
+        const r2 = el('div', 'nd206-row');
+        r2.append(el('span', '', 'Tổng diện tích bề mặt'), el('strong', '', `${decFmt.format(sumA)} m²`));
+        const r3 = el('div', 'nd206-row');
+        r3.append(el('span', '', 'Tổng thép trong nhóm'), el('strong', '', `${decFmt.format(sumSt)} kg (${decFmt.format(sumSt / 1000)} tấn)`));
+        kpis.append(r2, r3);
+      }
+      sumStrip.appendChild(kpis);
+
       tbody.replaceChildren();
-      items.forEach((it, idx) => {
+      const limit = Math.min(filtered.length, 300);
+      for (let i = 0; i < limit; i += 1) {
+        const d = filtered[i];
         const tr = el('tr');
-        const tdWork = el('td');
-        const inWork = document.createElement('input');
-        inWork.value = it.work || '';
-        inWork.addEventListener('input', () => (it.work = inWork.value.trim()));
-        tdWork.appendChild(inWork);
-
-        const tdDesc = el('td');
-        const inDesc = document.createElement('input');
-        inDesc.value = it.description || '';
-        inDesc.addEventListener('input', () => (it.description = inDesc.value));
-        tdDesc.appendChild(inDesc);
-
-        const tdUnit = el('td');
-        tdUnit.style.width = '88px';
-        const inUnit = document.createElement('input');
-        inUnit.value = it.unit || '';
-        inUnit.addEventListener('input', () => (it.unit = inUnit.value.trim()));
-        tdUnit.appendChild(inUnit);
-
-        const tdPrice = el('td');
-        tdPrice.style.width = '150px';
-        const inPrice = document.createElement('input');
-        inPrice.type = 'number';
-        inPrice.min = '0';
-        inPrice.step = '1000';
-        inPrice.value = String(it.unitPrice ?? 0);
-        inPrice.addEventListener('input', () => (it.unitPrice = Number(inPrice.value) || 0));
-        tdPrice.appendChild(inPrice);
-
-        const tdAct = el('td');
-        tdAct.style.width = '54px';
-        const btnDel = el('button', 'method-remove', 'Xóa');
-        btnDel.type = 'button';
-        btnDel.addEventListener('click', () => {
-          items.splice(idx, 1);
-          renderRateRows();
+        tr.style.cursor = 'pointer';
+        tr.title = `Click để phóng to tới ${d.name} trên 3D\n${d.formulaNote || ''}`;
+        tr.addEventListener('click', () => {
+          st?.selectElement?.(d.expressID);
+          st?.viewerA?.focusElements?.([d.expressID]);
+          st?.viewerA?.flashElements?.([d.expressID]);
+          elQtoModal.close();
         });
-        tdAct.appendChild(btnDel);
+        tr.append(
+          el('td', '', String(i + 1)),
+          el('td', '', d.ifcLabel || d.ifcType),
+          el('td', '', d.name),
+          el('td', '', d.storey || '—'),
+          el('td', '', d.mainCode || '—'),
+          el('td', '', decFmt.format(d.netVolume || 0)),
+          el('td', '', decFmt.format(d.netArea || 0)),
+          el('td', '', d.formworkM2 > 0 ? decFmt.format(d.formworkM2) : '—'),
+          el('td', '', d.formwork100m2 > 0 ? decFmt.format(d.formwork100m2) : '—'),
+          el('td', '', d.steelKg > 0 ? decFmt.format(d.steelKg) : '—'),
+          el('td', '', intFmt.format(d.totalCost || 0))
+        );
+        tbody.appendChild(tr);
+      }
+      if (filtered.length > limit) {
+        const tr = el('tr');
+        const td = el('td', '', `Đang hiển thị ${limit}/${filtered.length} dòng. Hãy lọc theo Loại/Tầng hoặc xuất Excel (Sheet ChiTietTungCauKien) để xem đủ 100%.`);
+        td.colSpan = 11;
+        tbody.appendChild(tr);
+        tr.appendChild(td);
+      }
+    }
 
-        tr.append(tdWork, tdDesc, tdUnit, tdPrice, tdAct);
+    selType.addEventListener('change', renderRows);
+    selStorey.addEventListener('change', renderRows);
+    inSearch.addEventListener('input', renderRows);
+    renderRows();
+
+    elQtoModal.body.append(filterRow, sumStrip, tblWrap);
+    const btnClose = el('button', 'btn-primary', 'Đóng');
+    btnClose.type = 'button';
+    btnClose.addEventListener('click', elQtoModal.close);
+    elQtoModal.foot.append(el('span', 'hint', 'File Excel xuất ra có sẵn sheet ChiTietTungCauKien chứa đầy đủ 100% cấu kiện.'), btnClose);
+  }
+
+  btnElQto.addEventListener('click', openElementQtoModal);
+
+  // ---------------- Modal Bảng Khối Lượng Theo Công Tác (Thu gọn từ sidebar) ----------------
+  const workTableModal = createModalShell(
+    'work-table-modal',
+    'Bảng Khối lượng & Dự toán Theo Công tác',
+    'Đo bóc chuẩn Thông tư 36/2026/TT-BXD · Ánh xạ mã hiệu định mức Thông tư 12/2021 & 09/2024/TT-BXD.'
+  );
+
+  function openWorkTableModal() {
+    workTableModal.hidden = false;
+    workTableModal.body.replaceChildren();
+    workTableModal.foot.replaceChildren();
+
+    const st = studio();
+    const qtyObj = st?.state?.quantities;
+    const rawBoq = qtyObj?.boq || [];
+    const fallbackByWork = qtyObj?.quantities?.byWork || [];
+    const rows = rawBoq.length
+      ? rawBoq
+      : fallbackByWork.map((w) => ({
+          code: w.code || '—',
+          mo_ta: w.work || '',
+          don_vi: w.unit || '',
+          khoi_luong: Number(w.quantity) || 0,
+          don_gia: 0,
+          ttVL: 0,
+          ttNC: 0,
+          ttM: 0,
+          thanh_tien: 0,
+          formulaNote: w.formulaNote || '',
+          isEstimated: Boolean(w.isEstimated),
+        }));
+
+    if (!rows.length) {
+      workTableModal.body.appendChild(el('p', 'preview-loading', 'Hãy mở file .ifc để xem bảng khối lượng theo công tác.'));
+      return;
+    }
+
+    const filterRow = el('div', 'est-price-tools');
+    const selGrp = document.createElement('select');
+    const groups = [
+      ['', `Tất cả công tác (${rows.length} hạng mục)`],
+      ['AE', 'Xây tường (Nhóm AE)'],
+      ['AF_CONC', 'Bê tông (AF.1 / AF.3)'],
+      ['AF_STEEL', 'Cốt thép (AF.6)'],
+      ['AF_FW', 'Ván khuôn (AF.8)'],
+      ['AI', 'Cửa đi & Cửa sổ (AI)'],
+      ['AK', 'Mái ngói & Hoàn thiện (AK)'],
+    ];
+    for (const [val, label] of groups) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      selGrp.appendChild(opt);
+    }
+
+    const inSearch = document.createElement('input');
+    inSearch.type = 'search';
+    inSearch.placeholder = 'Tìm mã định mức, tên công tác hoặc cấu kiện…';
+
+    filterRow.append(selGrp, inSearch);
+
+    const sumStrip = el('div', 'nd206-summary-box');
+    const tblWrap = el('div', 'gantt-table-wrap');
+    tblWrap.style.maxHeight = '54vh';
+    tblWrap.style.overflow = 'auto';
+
+    const tbl = el('table', 'rates-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    for (const h of ['STT', 'Mã ĐM', 'Công tác', 'ĐV', 'Khối lượng', 'Đơn giá (đ)', 'Thành tiền (đ)', 'Diễn giải / Căn cứ']) {
+      hr.appendChild(el('th', '', h));
+    }
+    thead.appendChild(hr);
+    const tbody = el('tbody');
+    tbl.append(thead, tbody);
+    tblWrap.appendChild(tbl);
+
+    function matchGroup(r, grp) {
+      if (!grp) return true;
+      const c = String(r.code || '').toUpperCase();
+      if (grp === 'AE') return c.startsWith('AE.');
+      if (grp === 'AF_CONC') return c.startsWith('AF.1') || c.startsWith('AF.3') || c.startsWith('AB.');
+      if (grp === 'AF_STEEL') return c.startsWith('AF.6');
+      if (grp === 'AF_FW') return c.startsWith('AF.8');
+      if (grp === 'AI') return c.startsWith('AI.');
+      if (grp === 'AK') return c.startsWith('AK.');
+      return true;
+    }
+
+    function renderWorkRows() {
+      const grp = selGrp.value;
+      const q = inSearch.value.trim().toLowerCase();
+      const filtered = rows.filter((r) => {
+        if (!matchGroup(r, grp)) return false;
+        if (q && !`${r.code} ${r.mo_ta} ${r.formulaNote || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const sumVL = filtered.reduce((s, r) => s + (Number(r.ttVL) || 0), 0);
+      const sumNCM = filtered.reduce((s, r) => s + (Number(r.ttNC) || 0) + (Number(r.ttM) || 0), 0);
+      const sumTT = filtered.reduce((s, r) => s + (Number(r.thanh_tien) || 0), 0);
+
+      sumStrip.replaceChildren();
+      const kpis = el('div', 'nd206-grid');
+      for (const [k, v] of [
+        ['Số công tác đang lọc', `${intFmt.format(filtered.length)} hạng mục`],
+        ['Vật liệu (VL)', `${intFmt.format(sumVL)} đ`],
+        ['Nhân công + Máy (NC+M)', `${intFmt.format(sumNCM)} đ`],
+        ['Thành tiền trực tiếp', `${intFmt.format(sumTT)} VNĐ`],
+      ]) {
+        const rowDiv = el('div', 'nd206-row');
+        rowDiv.append(el('span', '', k), el('strong', '', v));
+        kpis.appendChild(rowDiv);
+      }
+      sumStrip.appendChild(kpis);
+
+      tbody.replaceChildren();
+      filtered.forEach((r, idx) => {
+        const tr = el('tr');
+        const tdNote = el('td', '', r.formulaNote || '—');
+        tdNote.style.maxWidth = '320px';
+        tdNote.style.whiteSpace = 'normal';
+        tdNote.style.fontSize = '11px';
+        tr.append(
+          el('td', '', String(idx + 1)),
+          el('td', '', r.code || '—'),
+          el('td', '', r.mo_ta || ''),
+          el('td', '', r.don_vi || ''),
+          el('td', 'num', decFmt.format(Number(r.khoi_luong) || 0)),
+          el('td', 'num', r.don_gia ? intFmt.format(r.don_gia) : '—'),
+          el('td', 'num', r.thanh_tien ? intFmt.format(r.thanh_tien) : '—'),
+          tdNote
+        );
         tbody.appendChild(tr);
       });
     }
-    renderRateRows();
 
-    const btnAddRow = el('button', '', '+ Thêm dòng đơn giá');
-    btnAddRow.type = 'button';
-    btnAddRow.style.marginBottom = '14px';
-    btnAddRow.addEventListener('click', () => {
-      items.push({ work: 'Hang_muc_moi', description: 'Hạng mục bổ sung', unit: 'm²', unitPrice: 150000 });
-      renderRateRows();
+    selGrp.addEventListener('change', renderWorkRows);
+    inSearch.addEventListener('input', renderWorkRows);
+    renderWorkRows();
+
+    workTableModal.body.append(filterRow, sumStrip, tblWrap);
+    const btnEditNorms = el('button', '', '⚙️ Chỉnh Định mức & Giá SXD');
+    btnEditNorms.type = 'button';
+    btnEditNorms.addEventListener('click', () => {
+      workTableModal.close();
+      openRatesModal();
     });
-
-    const steelTitle = el('h4', '', 'Hệ số hàm lượng cốt thép ước tính (kg thép / m³ bê tông)');
-    steelTitle.style.margin = '6px 0 8px';
-    const steelGrid = el('div', 'steel-grid');
-    const steelTypes = ['IFCCOLUMN', 'IFCBEAM', 'IFCSLAB', 'IFCFOOTING', 'IFCSTAIR', 'IFCROOF', 'IFCWALL'];
-    const steelInputs = {};
-    for (const tp of steelTypes) {
-      const lbl = el('label', '', tp);
-      const inp = document.createElement('input');
-      inp.type = 'number';
-      inp.min = '0';
-      inp.step = '5';
-      inp.value = String(steelRatio[tp] ?? 0);
-      steelInputs[tp] = inp;
-      lbl.appendChild(inp);
-      steelGrid.appendChild(lbl);
-    }
-
-    ratesModal.body.append(tbl, btnAddRow, steelTitle, steelGrid);
-
-    const btnResetDefault = el('button', '', 'Khôi phục mặc định');
-    btnResetDefault.type = 'button';
-    btnResetDefault.addEventListener('click', async () => {
-      await fetch('/api/rates/reset', { method: 'POST' });
-      await studio()?.recomputeQuantities?.();
-      await openRatesModal();
-      studio()?.setStatus?.('Đã khôi phục bảng đơn giá mặc định và tính lại dự toán 5D.');
-    });
-
-    const rightBtns = el('div');
-    rightBtns.style.display = 'flex';
-    rightBtns.style.gap = '8px';
-    const btnCancel = el('button', '', 'Đóng');
-    btnCancel.type = 'button';
-    btnCancel.addEventListener('click', ratesModal.close);
-
-    const btnSave = el('button', 'btn-primary', 'Lưu & Tính lại dự toán 5D');
-    btnSave.type = 'button';
-    btnSave.addEventListener('click', async () => {
-      const nextSteel = {};
-      for (const [tp, inp] of Object.entries(steelInputs)) {
-        nextSteel[tp] = Math.max(0, Number(inp.value) || 0);
-      }
-      btnSave.disabled = true;
-      try {
-        const resp = await fetch('/api/rates', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            don_vi_tien: rates.don_vi_tien || 'VNĐ',
-            ghi_chu: rates.ghi_chu || '',
-            items,
-            steelRatio: nextSteel,
-          }),
-        });
-        const resJson = await resp.json();
-        if (!resp.ok || !resJson.ok) throw new Error(resJson.error || `HTTP ${resp.status}`);
-        ratesModal.close();
-        await studio()?.recomputeQuantities?.();
-        studio()?.setStatus?.('Đã lưu bảng đơn giá mới và cập nhật dự toán 5D + dòng tiền S-Curve.');
-      } catch (err) {
-        studio()?.setStatus?.(`Lỗi lưu đơn giá: ${err.message}`, true);
-      } finally {
-        btnSave.disabled = false;
-      }
-    });
-
-    rightBtns.append(btnCancel, btnSave);
-    ratesModal.foot.append(btnResetDefault, rightBtns);
+    const btnClose = el('button', 'btn-primary', 'Đóng');
+    btnClose.type = 'button';
+    btnClose.addEventListener('click', workTableModal.close);
+    workTableModal.foot.append(btnEditNorms, btnClose);
   }
 
-  btnRates.addEventListener('click', openRatesModal);
+  window.addEventListener('ifc-studio-open-work-table', openWorkTableModal);
 
   // ---------------- Modal Biểu Đồ Dòng Tiền 5D (S-Curve) ----------------
   const scurveModal = createModalShell(
@@ -1246,19 +1878,23 @@ function mount4DGanttEditor() {
         st.state.range = null;
         st.setSimDay?.(st.state.simDay);
         window.dispatchEvent(new CustomEvent('ifc-studio-schedule', { detail: st.state.schedule }));
+        window.dispatchEvent(new CustomEvent('ifc-studio-workspace-push', { detail: { action: 'schedule' } }));
         ganttModal.close();
         st.setStatus?.(
           `Đã lưu Tiến độ B (${nextSchedule.tasks.length} công tác, ${nextBounds.projectStart} → ${nextBounds.projectEnd}).`
         );
       } else {
         try {
-          await fetch('/api/schedule', {
+          const r = await fetch('/api/schedule', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(nextSchedule),
           });
+          const jr = await r.json().catch(() => null);
+          if (jr?.workspaceVersion) window.__WORKSPACE_ACK_VERSION__?.(jr.workspaceVersion);
         } catch {}
         st.applySchedule?.(nextSchedule, `Nguồn: chỉnh sửa Tiến độ A · ${nextSchedule.tasks.length} công tác`);
+        window.dispatchEvent(new CustomEvent('ifc-studio-workspace-push', { detail: { action: 'schedule' } }));
         ganttModal.close();
         st.setStatus?.(
           `Đã lưu Tiến độ A (${nextSchedule.tasks.length} công tác, ${nextBounds.projectStart} → ${nextBounds.projectEnd}).`
@@ -1338,15 +1974,38 @@ function estimateTaskLabor(task) {
 }
 
 function taskProgressAt(task, dateIso) {
+  if (dateIso) {
+    if (dateIso < task.start) return 0;
+    if (dateIso > task.end) return 1;
+    const totW = workdaysCount(task.start, task.end);
+    const elW = workdaysCount(task.start, dateIso);
+    return Math.max(0, Math.min(1, elW / Math.max(1, totW)));
+  }
   if (task?.progress !== null && task?.progress !== undefined && task?.progress !== '') {
     const v = Number(task.progress);
     if (Number.isFinite(v)) return Math.max(0, Math.min(1, v));
   }
-  if (!dateIso || dateIso < task.start) return 0;
-  if (dateIso > task.end) return 1;
-  const totW = workdaysCount(task.start, task.end);
-  const elW = workdaysCount(task.start, dateIso);
-  return Math.max(0, Math.min(1, elW / Math.max(1, totW)));
+  return 0;
+}
+
+let cachedDailyReports = { version: 0, byDate: {} };
+let openDailyReportFn = null;
+
+function resolveActualTaskEntry(task, dateIso, reportsStore) {
+  const byDate = reportsStore?.byDate || {};
+  const tid = String(task?.id || task?.name || '');
+  const exactDay = dateIso ? byDate[dateIso] : null;
+  if (exactDay?.entries?.[tid]) {
+    return { ...exactDay.entries[tid], exact: true, date: dateIso };
+  }
+  const dates = Object.keys(byDate).filter((d) => !dateIso || d <= dateIso).sort();
+  for (let i = dates.length - 1; i >= 0; i -= 1) {
+    const rec = byDate[dates[i]];
+    if (rec?.entries?.[tid]) {
+      return { ...rec.entries[tid], exact: false, date: dates[i] };
+    }
+  }
+  return null;
 }
 
 function analyzeScheduleForGantt(sched, globalStart, globalSpan, simDateIso) {
@@ -1432,7 +2091,13 @@ function mountInlineGanttBoard() {
   const modeBadge = el('span', 'badge', 'Chưa có tiến độ');
   modeBadge.id = 'inline-gantt-badge';
 
-  headActions.append(modeBadge);
+  const btnDailyReport = el('button', 'btn-accent', '📊 Báo cáo ngày vs Gantt');
+  btnDailyReport.type = 'button';
+  btnDailyReport.id = 'btn-open-daily-report';
+  btnDailyReport.title = 'Nhập tiến độ thực tế theo ngày & đối chiếu với Biểu đồ Gantt kế hoạch';
+  btnDailyReport.addEventListener('click', () => openDailyReportFn?.());
+
+  headActions.append(modeBadge, btnDailyReport);
   head.append(title, headActions);
 
   const compareBanner = el('div', 'gantt-compare-banner');
@@ -1575,6 +2240,16 @@ function mountInlineGanttBoard() {
 
       const simLine = el('div', 'inline-gantt-simline');
       simLine.style.left = `${(simOffRatio * 100).toFixed(2)}%`;
+
+      const simIsoForActual = addCalendarDays(globalStart, Math.max(0, Math.round(simOffRatio * globalSpan) - 1));
+      const actualEntry = resolveActualTaskEntry(row.task, simIsoForActual, cachedDailyReports);
+      if (actualEntry && Number.isFinite(Number(actualEntry.actualPct))) {
+        const actPct = Math.max(0, Math.min(100, Number(actualEntry.actualPct)));
+        const actMark = el('div', `gantt-actual-marker${actPct + 5 < row.pct ? ' late' : ''}`);
+        actMark.style.width = `${actPct}%`;
+        bar.title += `\nThực tế báo cáo (${fmtViDate(actualEntry.date)}): ${actPct}%`;
+        bar.appendChild(actMark);
+      }
 
       track.append(bar, simLine);
       rDiv.append(info, track);
@@ -1726,6 +2401,7 @@ function mountInlineGanttBoard() {
   window.addEventListener('ifc-studio-model', scheduleRender);
   window.addEventListener('ifc-studio-schedule', scheduleRender);
   window.addEventListener('ifc-studio-sim', scheduleRender);
+  window.addEventListener('ifc-studio-daily', scheduleRender);
   renderInlineGantt();
 }
 
@@ -2420,8 +3096,8 @@ function ensureModelPickerModal() {
   if (openModelPickerFn) return openModelPickerFn;
   const modal = createModalShell(
     'mobile-model-picker-modal',
-    'Đổi / Mở file mô hình .IFC',
-    'Chọn dự án IFC có sẵn trên máy chủ hoặc tải file .ifc mới trực tiếp từ điện thoại / máy tính.'
+    'Thư viện Dự án .IFC — Lưu, Đổi file & Đồng bộ nhóm',
+    'Lưu file .ifc đã nhập lên máy chủ, mở xem thêm file .ifc khác hoặc đồng bộ 1 file chung cho Admin & tất cả tài khoản con.'
   );
 
   async function openPicker() {
@@ -2431,23 +3107,67 @@ function ensureModelPickerModal() {
 
     const st = studio();
     const role = document.body.dataset.fieldRole || 'admin';
-    const isEditorOrLocal = !isFieldMode() || role === 'editor' || role === 'admin';
+    const isAdminOrEditor = !isFieldMode() || role === 'editor' || role === 'admin';
 
-    // Khối 1: Tải file .ifc mới từ điện thoại / máy tính
+    if (st?.state?.model || isFieldMode()) {
+      const quickRow = el('div', 'auth-toggle-bar');
+      const leftInfo = el(
+        'span',
+        'hint',
+        st?.state?.model
+          ? `Đang mở: ${st.state.model.fileName}${st.state.uploadedName ? ' (đã lưu trên máy chủ)' : ' (chưa lưu máy chủ)'}`
+          : 'Chưa mở file .ifc nào trên trình duyệt này.'
+      );
+      const quickBtns = el('div', 'model-picker-actions');
+      if (st?.state?.model && !st.state.uploadedName && st.uploadModelCopy) {
+        const btnSaveCur = el('button', 'btn-accent', '💾 Lưu file IFC này lên Máy chủ');
+        btnSaveCur.type = 'button';
+        btnSaveCur.addEventListener('click', async () => {
+          btnSaveCur.disabled = true;
+          btnSaveCur.textContent = 'Đang lưu…';
+          try {
+            const up = await st.uploadModelCopy();
+            if (up) {
+              await window.__WORKSPACE_PUBLISH__?.({
+                action: 'model',
+                model: { fileName: st.state.model.fileName, uploadedName: up, size: st.state.modelBytes?.length || 0 },
+                schedule: st.state.schedule || null,
+                scheduleSource: st.state.scheduleSource || '',
+              });
+              st.setStatus?.(`Đã lưu "${st.state.model.fileName}" lên máy chủ.`);
+              openPicker();
+            }
+          } catch (err) {
+            st.setStatus?.(`Lỗi lưu file: ${err.message}`, true);
+          }
+        });
+        quickBtns.appendChild(btnSaveCur);
+      }
+      const btnFollowAdmin = el('button', 'btn-primary', '🔄 Đồng bộ file Admin đang mở');
+      btnFollowAdmin.type = 'button';
+      btnFollowAdmin.addEventListener('click', async () => {
+        modal.close();
+        await window.__WORKSPACE_SYNC_NOW__?.({ forceModel: true });
+      });
+      quickBtns.appendChild(btnFollowAdmin);
+      quickRow.append(leftInfo, quickBtns);
+      modal.body.appendChild(quickRow);
+    }
+
     const uploadCard = el('div', 'model-picker-upload');
     const uHead = el('div');
+    const syncWrap = el('label', 'model-sync-check');
+    const chkSyncAll = document.createElement('input');
+    chkSyncAll.type = 'checkbox';
+    chkSyncAll.checked = isAdminOrEditor;
+    syncWrap.append(chkSyncAll, el('span', '', 'Đồng bộ file này làm mô hình chung cho Admin & tất cả TK con'));
     uHead.append(
-      el('strong', '', '📱 Mở file .ifc từ thiết bị của bạn'),
-      el(
-        'p',
-        'hint',
-        isEditorOrLocal
-          ? 'File sẽ được mở ngay và tự đồng bộ lên máy chủ cho các kỹ sư khác cùng xem.'
-          : 'Mở file .ifc trực tiếp trong trình duyệt điện thoại để xem 3D/4D/5D.'
-      )
+      el('strong', '', '📂 Nhập & Lưu thêm file .ifc vào máy chủ'),
+      el('p', 'hint', 'File sẽ được lưu vĩnh viễn vào Thư viện máy chủ để lần sau đăng nhập mở lại ngay.'),
+      syncWrap
     );
 
-    const pickLabel = el('label', 'btn-primary model-pick-file-btn', '📂 Chọn file .ifc…');
+    const pickLabel = el('label', 'btn-primary model-pick-file-btn', '📂 Chọn & Lưu file .ifc…');
     const pickInput = document.createElement('input');
     pickInput.type = 'file';
     pickInput.accept = '.ifc';
@@ -2458,21 +3178,30 @@ function ensureModelPickerModal() {
       const file = ev.target.files?.[0];
       ev.target.value = '';
       if (!file) return;
+      const syncTeam = chkSyncAll.checked;
       modal.close();
       try {
-        st?.setStatus?.(`Đang mở ${file.name}…`);
+        window.__WORKSPACE_SET_OVERRIDE__?.(!syncTeam);
+        st?.setStatus?.(`Đang mở và lưu ${file.name} lên máy chủ…`);
         await st?.loadIfcFile?.(file, {
-          uploadCopy: isEditorOrLocal,
-          saveSchedule: isEditorOrLocal,
+          uploadCopy: true,
+          saveSchedule: syncTeam,
         });
-        if (isEditorOrLocal && isFieldMode() && st?.state?.model) {
-          const payload = st.getSessionPayload?.();
-          if (payload?.model?.uploadedName) {
-            await fetch('/api/share', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ payload, title: st.state.model.fileName }),
-            }).catch(() => {});
+        if (st?.state?.uploadedName && st?.state?.model) {
+          if (syncTeam) {
+            await window.__WORKSPACE_PUBLISH__?.({
+              action: 'model',
+              model: {
+                fileName: st.state.model.fileName,
+                uploadedName: st.state.uploadedName,
+                size: st.state.modelBytes?.length || 0,
+              },
+              schedule: st.state.schedule || null,
+              scheduleSource: st.state.scheduleSource || '',
+            });
+            st.setStatus?.(`Đã lưu & đồng bộ "${file.name}" cho toàn bộ Admin và tài khoản con.`);
+          } else {
+            st.setStatus?.(`Đã lưu "${file.name}" vào thư viện máy chủ và đang mở trên màn hình của bạn.`);
           }
         }
       } catch (err) {
@@ -2483,8 +3212,7 @@ function ensureModelPickerModal() {
     uploadCard.append(uHead, pickLabel);
     modal.body.appendChild(uploadCard);
 
-    // Khối 2: Danh sách các dự án .ifc có sẵn trên Server
-    const srvTitle = el('h4', '', '☁️ Dự án .IFC đã có trên Máy chủ');
+    const srvTitle = el('h4', '', '☁️ Dự án .IFC đã lưu trên Máy chủ');
     srvTitle.style.margin = '14px 0 8px';
     const listWrap = el('div', 'model-picker-list');
     listWrap.appendChild(el('p', 'preview-loading', 'Đang tải danh sách dự án trên máy chủ…'));
@@ -2494,6 +3222,75 @@ function ensureModelPickerModal() {
     btnClose.type = 'button';
     btnClose.addEventListener('click', modal.close);
     modal.foot.append(el('span', 'hint', `Đang mở: ${st?.state?.model?.fileName || 'Chưa có mô hình'}`), btnClose);
+
+    async function loadSavedModel(m, syncTeam) {
+      modal.close();
+      try {
+        window.__WORKSPACE_SET_OVERRIDE__?.(!syncTeam);
+        st?.setStatus?.(`Đang tải dự án ${m.fileName} từ máy chủ…`);
+        let savedSched = null;
+        let savedSrc = '';
+        let savedSchedB = null;
+        let savedSrcB = '';
+        let recLoaded = false;
+
+        try {
+          const sr = await fetch(`/api/models/${encodeURIComponent(m.name)}/state`);
+          const sj = await sr.json();
+          if (sr.ok && sj?.state?.schedule?.tasks?.length) {
+            savedSched = sj.state.schedule;
+            savedSrc = sj.state.scheduleSource || '';
+            savedSchedB = sj.state.scheduleB || null;
+            savedSrcB = sj.state.scheduleBSource || '';
+          }
+        } catch {}
+
+        if (!savedSched && m.shareId) {
+          const r = await fetch(`/api/share/${encodeURIComponent(m.shareId)}`);
+          const rec = await r.json();
+          if (r.ok && rec.ok && rec.payload) {
+            await window.__WORKSPACE_RUN_SILENT__?.(() => st?.loadSessionPayload?.(rec.payload, 'Chuyển dự án'));
+            recLoaded = true;
+          }
+        }
+        if (!recLoaded) {
+          const r = await fetch(`/api/model/${encodeURIComponent(m.name)}`);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const blob = await r.blob();
+          const file = new File([blob], m.fileName.replace(/ \(Công trình mẫu\)$/, ''));
+          await window.__WORKSPACE_RUN_SILENT__?.(async () => {
+            await st?.loadIfcFile?.(file, {
+              uploadCopy: false,
+              uploadedName: m.name,
+              saveSchedule: false,
+              skipAutoSchedule: Boolean(savedSched),
+            });
+            if (savedSched) {
+              st.applySchedule?.(savedSched, savedSrc || `Nguồn: đã lưu · ${savedSched.tasks.length} công tác`);
+            }
+            if (savedSchedB) {
+              st.state.scheduleB = savedSchedB;
+              st.state.scheduleBSource = savedSrcB;
+            }
+          });
+        }
+        if (syncTeam && st?.state?.model) {
+          await window.__WORKSPACE_PUBLISH__?.({
+            action: 'model',
+            model: { fileName: st.state.model.fileName, uploadedName: m.name, size: m.size || 0 },
+            schedule: st.state.schedule || null,
+            scheduleSource: st.state.scheduleSource || '',
+            scheduleB: st.state.scheduleB || null,
+            scheduleBSource: st.state.scheduleBSource || '',
+          });
+          st.setStatus?.(`Đã chuyển & đồng bộ "${m.fileName}" cho Admin và mọi tài khoản con.`);
+        } else {
+          st?.setStatus?.(`Đang mở "${m.fileName}" (đã lưu trên máy chủ).`);
+        }
+      } catch (err) {
+        st?.setStatus?.(`Không mở được dự án: ${err.message}`, true);
+      }
+    }
 
     try {
       const resp = await fetch('/api/models');
@@ -2510,38 +3307,28 @@ function ensureModelPickerModal() {
         const row = el('div', 'model-picker-item');
         const info = el('div', 'model-picker-info');
         const isCurrent = (curUploaded && curUploaded === m.name) || (!curUploaded && curName === m.name);
+        const titleLine = el('strong', '', `${m.fileName}${isCurrent ? ' (Đang xem)' : ''}`);
+        if (m.isActiveWorkspace) {
+          titleLine.appendChild(el('span', 'model-badge-active', 'Đang đồng bộ nhóm'));
+        }
         info.append(
-          el('strong', '', `${m.fileName}${isCurrent ? ' (Đang xem)' : ''}`),
-          el('small', '', `${(m.size / 1048576).toFixed(2)} MB · ${fmtDateTimeVi(m.mtime)}`)
+          titleLine,
+          el(
+            'small',
+            '',
+            `${(m.size / 1048576).toFixed(2)} MB · ${fmtDateTimeVi(m.mtime)}${m.hasSavedSchedule ? ' · Có sẵn tiến độ' : ''}`
+          )
         );
-        const btnOpen = el('button', isCurrent ? '' : 'btn-primary', isCurrent ? 'Mở lại' : 'Mở dự án');
+        const actWrap = el('div', 'model-picker-actions');
+        const btnOpen = el('button', isCurrent ? '' : 'btn-primary', isCurrent ? 'Mở lại' : 'Mở xem');
         btnOpen.type = 'button';
-        btnOpen.addEventListener('click', async () => {
-          modal.close();
-          try {
-            if (m.shareId) {
-              st?.setStatus?.(`Đang tải dự án ${m.fileName}…`);
-              const r = await fetch(`/api/share/${encodeURIComponent(m.shareId)}`);
-              const rec = await r.json();
-              if (!r.ok || !rec.ok) throw new Error(rec.error || `HTTP ${r.status}`);
-              await st?.loadSessionPayload?.(rec.payload, 'Chuyển dự án');
-            } else {
-              st?.setStatus?.(`Đang tải file ${m.fileName} từ máy chủ…`);
-              const r = await fetch(`/api/model/${encodeURIComponent(m.name)}`);
-              if (!r.ok) throw new Error(`HTTP ${r.status}`);
-              const blob = await r.blob();
-              const file = new File([blob], m.fileName.replace(/ \(Công trình mẫu\)$/, ''));
-              await st?.loadIfcFile?.(file, {
-                uploadCopy: false,
-                uploadedName: m.name,
-                saveSchedule: false,
-              });
-            }
-          } catch (err) {
-            st?.setStatus?.(`Không mở được dự án: ${err.message}`, true);
-          }
-        });
-        row.append(info, btnOpen);
+        btnOpen.addEventListener('click', () => loadSavedModel(m, false));
+        const btnSyncAll = el('button', 'btn-accent', 'Đồng bộ nhóm');
+        btnSyncAll.type = 'button';
+        btnSyncAll.title = 'Áp dụng file IFC này cho Admin và tất cả tài khoản con';
+        btnSyncAll.addEventListener('click', () => loadSavedModel(m, true));
+        actWrap.append(btnOpen, btnSyncAll);
+        row.append(info, actWrap);
         listWrap.appendChild(row);
       }
     } catch (err) {
@@ -2650,7 +3437,8 @@ async function initFieldMode() {
         return;
       }
       document.title = `${rec.title} · Hiện trường`;
-      const ok = await st.loadSessionPayload(rec.payload, 'Mở link hiện trường');
+      const ok = await window.__WORKSPACE_RUN_SILENT__?.(() => st.loadSessionPayload(rec.payload, 'Mở đồng bộ nhóm'));
+      if (rec.workspaceVersion) window.__WORKSPACE_ACK_VERSION__?.(rec.workspaceVersion);
       if (ok !== false) {
         if (!st?.state?.schedule && st?.state?.model) {
           await fetch('/api/schedule/generate', {
@@ -2779,19 +3567,25 @@ function mountMobileExperience() {
 }
 
 function mountModelSwitcher() {
-  if (isFieldMode()) return;
   const actions = document.querySelector('.topbar-actions');
   const fileLabel = actions?.querySelector('.file-label:not(.file-label-session)');
   if (!actions || !fileLabel || document.getElementById('btn-close-model')) return;
 
   const labelSpan = fileLabel.querySelector('span');
+  const btnLib = el('button', 'btn-models-library', '☁️ Thư viện IFC');
+  btnLib.type = 'button';
+  btnLib.id = 'btn-open-model-library';
+  btnLib.title = 'Lưu file IFC đã nhập, mở thêm file IFC khác hoặc đồng bộ giữa Admin & tài khoản con';
+  btnLib.addEventListener('click', () => ensureModelPickerModal()());
+
   const btnClose = el('button', 'btn-close-model', '✕ Đóng IFC');
   btnClose.type = 'button';
   btnClose.id = 'btn-close-model';
   btnClose.hidden = true;
-  btnClose.title = 'Thoát khỏi mô hình IFC hiện tại, xóa phiên lưu tạm để nhập file .ifc khác';
+  btnClose.title = 'Thoát khỏi mô hình IFC hiện tại để nhập file .ifc khác';
 
-  fileLabel.insertAdjacentElement('afterend', btnClose);
+  fileLabel.insertAdjacentElement('afterend', btnLib);
+  btnLib.insertAdjacentElement('afterend', btnClose);
 
   function syncModelControls() {
     const st = studio();
@@ -2800,7 +3594,7 @@ function mountModelSwitcher() {
     if (hasAny) {
       btnClose.hidden = false;
       btnClose.title = `Đóng "${model?.fileName || 'dự án hiện tại'}" để làm trống hoặc mở file .ifc khác`;
-      if (labelSpan) labelSpan.textContent = '📂 Mở file .ifc khác';
+      if (labelSpan) labelSpan.textContent = '📂 Mở & Lưu IFC';
     } else {
       btnClose.hidden = true;
       if (labelSpan) labelSpan.textContent = 'Mở file .ifc';
@@ -2819,6 +3613,777 @@ function mountModelSwitcher() {
   syncModelControls();
 }
 
+// ============================================================================
+// 7. ĐỒNG BỘ MÔ HÌNH & TIẾN ĐỘ CHUNG (ADMIN <-> TÀI KHOẢN CON)
+// ============================================================================
+function mountWorkspaceSync() {
+  let lastSyncedVersion = 0;
+  let suppressPush = false;
+  let localOverride = false;
+  let syncInFlight = false;
+  let initialized = false;
+
+  window.__WORKSPACE_ACK_VERSION__ = (v) => {
+    const num = Number(v) || 0;
+    if (num > lastSyncedVersion) lastSyncedVersion = num;
+  };
+  window.__WORKSPACE_SET_OVERRIDE__ = (flag) => {
+    localOverride = Boolean(flag);
+  };
+  window.__WORKSPACE_RUN_SILENT__ = async (fn) => {
+    suppressPush = true;
+    try {
+      return await fn();
+    } finally {
+      suppressPush = false;
+    }
+  };
+
+  async function refreshDailyReports() {
+    try {
+      const r = await fetch('/api/daily-reports');
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        cachedDailyReports = { version: d.version || 1, byDate: d.byDate || {} };
+        window.dispatchEvent(new CustomEvent('ifc-studio-daily'));
+      }
+    } catch {}
+  }
+
+  async function publishWorkspace(patch = {}) {
+    if (suppressPush) return null;
+    try {
+      const r = await fetch('/api/workspace/active', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok && d.workspace?.version) {
+        lastSyncedVersion = Math.max(lastSyncedVersion, Number(d.workspace.version) || 0);
+        return d.workspace;
+      }
+    } catch {}
+    return null;
+  }
+  window.__WORKSPACE_PUBLISH__ = publishWorkspace;
+
+  async function applyServerWorkspace({ forceModel = false, silent = false } = {}) {
+    if (syncInFlight) return;
+    syncInFlight = true;
+    try {
+      const st = studio();
+      const resp = await fetch('/api/workspace/active');
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) return;
+      if (data.dailyReports) {
+        cachedDailyReports = data.dailyReports;
+        window.dispatchEvent(new CustomEvent('ifc-studio-daily'));
+      }
+      const ws = data.workspace;
+      if (!ws) return;
+      lastSyncedVersion = Math.max(lastSyncedVersion, Number(ws.version) || 0);
+      if (!st) return;
+
+      const curUp = st.state?.uploadedName || '';
+      const srvUp = ws.model?.uploadedName || '';
+      const modelChanged = Boolean(srvUp && srvUp !== curUp && (!localOverride || forceModel));
+
+      if (modelChanged) {
+        localOverride = false;
+        suppressPush = true;
+        try {
+          const rModel = await fetch(`/api/model/${encodeURIComponent(srvUp)}`);
+          if (rModel.ok) {
+            const blob = await rModel.blob();
+            const file = new File([blob], ws.model.fileName || srvUp);
+            await st.loadIfcFile?.(file, {
+              uploadCopy: false,
+              uploadedName: srvUp,
+              saveSchedule: false,
+              skipAutoSchedule: Boolean(ws.schedule?.tasks?.length),
+            });
+            if (ws.schedule?.tasks?.length) {
+              st.applySchedule?.(ws.schedule, ws.scheduleSource || `Đồng bộ từ ${ws.updatedBy}`);
+            }
+            if (ws.scheduleB?.tasks?.length) {
+              st.state.scheduleB = ws.scheduleB;
+              st.state.scheduleBSource = ws.scheduleBSource || '';
+            }
+            if (!silent) {
+              st.setStatus?.(`🔄 Đã đồng bộ mô hình "${ws.model.fileName}" (${ws.updatedBy}).`);
+            }
+          }
+        } finally {
+          suppressPush = false;
+        }
+        return;
+      }
+
+      const sameModel = !srvUp || !curUp || srvUp === curUp;
+      const ganttModalOpen = document.getElementById('gantt-editor-modal')?.hidden === false;
+      if (sameModel && ws.schedule?.tasks?.length && !ganttModalOpen && (ws.action === 'schedule' || ws.action === 'model')) {
+        suppressPush = true;
+        try {
+          st.applySchedule?.(ws.schedule, ws.scheduleSource || `Đồng bộ từ ${ws.updatedBy}`);
+          if (ws.scheduleB !== undefined) {
+            st.state.scheduleB = ws.scheduleB;
+            st.state.scheduleBSource = ws.scheduleBSource || '';
+          }
+          if (!silent) {
+            st.setStatus?.(`🔄 Đã cập nhật tiến độ chung (${ws.schedule.tasks.length} công tác) từ ${ws.updatedBy}.`);
+          }
+        } finally {
+          suppressPush = false;
+        }
+      }
+    } catch {
+    } finally {
+      syncInFlight = false;
+    }
+  }
+  window.__WORKSPACE_SYNC_NOW__ = applyServerWorkspace;
+
+  window.addEventListener('ifc-studio-model', async () => {
+    if (suppressPush || localOverride) return;
+    const st = studio();
+    if (!st?.state?.model || !st?.state?.uploadedName) return;
+    await publishWorkspace({
+      action: 'model',
+      model: {
+        fileName: st.state.model.fileName,
+        uploadedName: st.state.uploadedName,
+        size: st.state.modelBytes?.length || 0,
+      },
+      schedule: st.state.schedule || null,
+      scheduleSource: st.state.scheduleSource || '',
+    });
+  });
+
+  window.addEventListener('ifc-studio-schedule', async (ev) => {
+    if (suppressPush || localOverride) return;
+    const st = studio();
+    const sched = st?.state?.schedule || ev?.detail;
+    if (!sched?.tasks?.length) return;
+    await publishWorkspace({
+      action: 'schedule',
+      ...(st?.state?.uploadedName && st?.state?.model
+        ? {
+            model: {
+              fileName: st.state.model.fileName,
+              uploadedName: st.state.uploadedName,
+              size: st.state.modelBytes?.length || 0,
+            },
+          }
+        : {}),
+      schedule: sched,
+      scheduleSource: st?.state?.scheduleSource || '',
+      scheduleB: st?.state?.scheduleB || null,
+      scheduleBSource: st?.state?.scheduleBSource || '',
+      compareOpen: Boolean(st?.state?.compareOpen),
+    });
+  });
+
+  window.addEventListener('ifc-studio-workspace-push', async (ev) => {
+    const st = studio();
+    if (!st?.state?.schedule) return;
+    await publishWorkspace({
+      action: ev?.detail?.action || 'schedule',
+      schedule: st.state.schedule,
+      scheduleSource: st.state.scheduleSource || '',
+      scheduleB: st.state.scheduleB || null,
+      scheduleBSource: st.state.scheduleBSource || '',
+      compareOpen: Boolean(st.state.compareOpen),
+    });
+  });
+
+  setTimeout(async () => {
+    await refreshDailyReports();
+    try {
+      const vr = await fetch('/api/workspace/version');
+      const vData = await vr.json();
+      if (vr.ok && vData.ok) {
+        const st = studio();
+        if (!isFieldMode() && (!vData.version || !vData.uploadedName) && st?.state?.model && st?.state?.uploadedName) {
+          await publishWorkspace({
+            action: 'model',
+            model: {
+              fileName: st.state.model.fileName,
+              uploadedName: st.state.uploadedName,
+              size: st.state.modelBytes?.length || 0,
+            },
+            schedule: st.state.schedule || null,
+            scheduleSource: st.state.scheduleSource || '',
+          });
+        } else if (vData.version > 0) {
+          lastSyncedVersion = Math.max(lastSyncedVersion, Number(vData.version) || 0);
+          if (!isFieldMode() && vData.uploadedName && !st?.state?.model) {
+            await applyServerWorkspace({ forceModel: true, silent: true });
+          }
+        }
+      }
+    } catch {}
+    initialized = true;
+  }, 1600);
+
+  setInterval(async () => {
+    if (!initialized || document.hidden) return;
+    try {
+      const vr = await fetch('/api/workspace/version');
+      if (!vr.ok) return;
+      const vData = await vr.json();
+      if (!vData?.ok) return;
+      const srvVer = Number(vData.version) || 0;
+      if (srvVer > lastSyncedVersion) {
+        lastSyncedVersion = srvVer;
+        await applyServerWorkspace({ forceModel: vData.action === 'model', silent: false });
+      }
+    } catch {}
+  }, 4000);
+}
+
+// ============================================================================
+// 8. BÁO CÁO TIẾN ĐỘ THỰC TẾ THEO NGÀY SO VỚI BIỂU ĐỒ GANTT
+// ============================================================================
+function mountDailyProgressReport() {
+  const modal = createModalShell(
+    'daily-report-modal',
+    'Báo cáo Tiến độ Thực tế theo Ngày so với Biểu đồ Gantt',
+    'Nhập % hoàn thành thực tế, nhân công có mặt & ghi chú từng ngày để đối chiếu trực tiếp với Kế hoạch Gantt (đồng bộ Admin & mọi TK con).'
+  );
+
+  let selectedDate = todayLocalIso();
+
+  function planPctAtDate(task, dateIso) {
+    if (!dateIso || dateIso < task.start) return 0;
+    if (dateIso > task.end) return 100;
+    const tot = Math.max(1, workdaysCount(task.start, task.end));
+    const elp = workdaysCount(task.start, dateIso);
+    return Math.round(Math.min(100, (elp / tot) * 100) * 10) / 10;
+  }
+
+  function buildComparisonChartSvg(sched, dateIso, currentDraftMap) {
+    const tasks = sched?.tasks || [];
+    const start = sched.projectStart || tasks[0]?.start || dateIso;
+    const end = sched.projectEnd || tasks[tasks.length - 1]?.end || start;
+    const span = Math.max(1, daysBetweenIso(start, end) + 1);
+    const totalWeight = tasks.reduce((s, t) => s + Math.max(1, Number(t.durationDays) || workdaysCount(t.start, t.end)), 0) || 1;
+
+    const W = 760;
+    const H = 165;
+    const padL = 38;
+    const padR = 16;
+    const padT = 14;
+    const padB = 24;
+    const cw = W - padL - padR;
+    const ch = H - padT - padB;
+    const xOf = (dOff) => padL + (Math.max(0, Math.min(span, dOff)) / span) * cw;
+    const yOf = (pct) => padT + (1 - Math.max(0, Math.min(100, pct)) / 100) * ch;
+
+    const samples = Math.min(40, Math.max(8, span));
+    const planPts = [];
+    for (let i = 0; i <= samples; i += 1) {
+      const off = Math.round((i / samples) * span);
+      const dIso = addCalendarDays(start, Math.max(0, off - 1));
+      const pSum = tasks.reduce((s, t) => {
+        const w = Math.max(1, Number(t.durationDays) || workdaysCount(t.start, t.end));
+        return s + w * (off === 0 ? 0 : planPctAtDate(t, dIso));
+      }, 0);
+      planPts.push(`${xOf(off).toFixed(1)},${yOf(pSum / totalWeight).toFixed(1)}`);
+    }
+
+    const reportDates = Object.keys(cachedDailyReports?.byDate || {}).sort();
+    const actMap = new Map();
+    for (const dIso of reportDates) {
+      if (dIso < start || dIso > end) continue;
+      const aSum = tasks.reduce((s, t) => {
+        const w = Math.max(1, Number(t.durationDays) || workdaysCount(t.start, t.end));
+        const rec = resolveActualTaskEntry(t, dIso, cachedDailyReports);
+        return s + w * (rec ? Number(rec.actualPct) || 0 : 0);
+      }, 0);
+      actMap.set(dIso, aSum / totalWeight);
+    }
+    if (dateIso >= start && dateIso <= end) {
+      const curSum = tasks.reduce((s, t) => {
+        const w = Math.max(1, Number(t.durationDays) || workdaysCount(t.start, t.end));
+        const tid = String(t.id || t.name);
+        return s + w * (Number(currentDraftMap.get(tid)?.actualPct) || 0);
+      }, 0);
+      actMap.set(dateIso, curSum / totalWeight);
+    }
+    const actEntries = [...actMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const actPts = actEntries.map(([dIso, pct]) => {
+      const off = Math.max(0, Math.min(span, daysBetweenIso(start, dIso) + 1));
+      return { x: xOf(off), y: yOf(pct), dIso, pct };
+    });
+
+    const curOff = Math.max(0, Math.min(span, daysBetweenIso(start, dateIso) + 1));
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.style.width = '100%';
+    svg.style.height = '165px';
+    svg.style.display = 'block';
+
+    for (const gp of [0, 25, 50, 75, 100]) {
+      const y = yOf(gp);
+      const ln = document.createElementNS(ns, 'line');
+      ln.setAttribute('x1', String(padL));
+      ln.setAttribute('x2', String(W - padR));
+      ln.setAttribute('y1', y.toFixed(1));
+      ln.setAttribute('y2', y.toFixed(1));
+      ln.setAttribute('stroke', '#e2e8f0');
+      ln.setAttribute('stroke-width', '1');
+      svg.appendChild(ln);
+
+      const tx = document.createElementNS(ns, 'text');
+      tx.setAttribute('x', '4');
+      tx.setAttribute('y', (y + 3).toFixed(1));
+      tx.setAttribute('font-size', '10');
+      tx.setAttribute('fill', '#64748b');
+      tx.textContent = `${gp}%`;
+      svg.appendChild(tx);
+    }
+
+    const planPoly = document.createElementNS(ns, 'polyline');
+    planPoly.setAttribute('fill', 'none');
+    planPoly.setAttribute('stroke', '#2563eb');
+    planPoly.setAttribute('stroke-width', '2.2');
+    planPoly.setAttribute('stroke-dasharray', '6 4');
+    planPoly.setAttribute('points', planPts.join(' '));
+    svg.appendChild(planPoly);
+
+    if (actPts.length > 0) {
+      if (actPts.length > 1) {
+        const actPoly = document.createElementNS(ns, 'polyline');
+        actPoly.setAttribute('fill', 'none');
+        actPoly.setAttribute('stroke', '#10b981');
+        actPoly.setAttribute('stroke-width', '2.8');
+        actPoly.setAttribute('points', actPts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+        svg.appendChild(actPoly);
+      }
+      for (const p of actPts) {
+        const c = document.createElementNS(ns, 'circle');
+        c.setAttribute('cx', p.x.toFixed(1));
+        c.setAttribute('cy', p.y.toFixed(1));
+        c.setAttribute('r', p.dIso === dateIso ? '5' : '3.5');
+        c.setAttribute('fill', p.dIso === dateIso ? '#059669' : '#10b981');
+        c.setAttribute('stroke', '#fff');
+        c.setAttribute('stroke-width', '1.5');
+        svg.appendChild(c);
+      }
+    }
+
+    const curLine = document.createElementNS(ns, 'line');
+    curLine.setAttribute('x1', xOf(curOff).toFixed(1));
+    curLine.setAttribute('x2', xOf(curOff).toFixed(1));
+    curLine.setAttribute('y1', String(padT));
+    curLine.setAttribute('y2', String(H - padB));
+    curLine.setAttribute('stroke', '#ef4444');
+    curLine.setAttribute('stroke-width', '1.6');
+    svg.appendChild(curLine);
+
+    for (const [ratio, lbl] of [[0, fmtShortDate(start)], [0.5, fmtShortDate(addCalendarDays(start, Math.floor(span / 2)))], [1, fmtShortDate(end)]]) {
+      const tx = document.createElementNS(ns, 'text');
+      tx.setAttribute('x', (padL + ratio * cw).toFixed(1));
+      tx.setAttribute('y', String(H - 6));
+      tx.setAttribute('font-size', '10');
+      tx.setAttribute('fill', '#475569');
+      tx.setAttribute('text-anchor', ratio === 0 ? 'start' : ratio === 1 ? 'end' : 'middle');
+      tx.textContent = lbl;
+      svg.appendChild(tx);
+    }
+
+    return svg;
+  }
+
+  async function openDailyReportModal(initialDate = null) {
+    const st = studio();
+    modal.hidden = false;
+    modal.body.replaceChildren(el('p', 'preview-loading', 'Đang tải dữ liệu báo cáo thực tế theo ngày…'));
+    modal.foot.replaceChildren();
+
+    try {
+      const r = await fetch('/api/daily-reports');
+      const d = await r.json();
+      if (r.ok && d.ok) cachedDailyReports = { version: d.version || 1, byDate: d.byDate || {} };
+    } catch {}
+
+    const sched = st?.state?.schedule;
+    if (!sched?.tasks?.length) {
+      modal.body.replaceChildren(el('p', 'preview-loading', 'Hãy mở file IFC và lập hoặc nhập tiến độ trước khi lập báo cáo ngày.'));
+      return;
+    }
+
+    if (initialDate) {
+      selectedDate = initialDate;
+    } else if (st?.state?.range?.start) {
+      const simD = Number(st.state.simDay) || 0;
+      const today = todayLocalIso();
+      selectedDate = simD > 0 ? addCalendarDays(st.state.range.start, simD - 1) : today >= sched.projectStart && today <= sched.projectEnd ? today : sched.projectStart;
+    }
+
+    function renderDailyBody() {
+      modal.body.replaceChildren();
+      modal.foot.replaceChildren();
+
+      const tasks = sched.tasks || [];
+      const daySaved = cachedDailyReports?.byDate?.[selectedDate] || null;
+      const draftMap = new Map();
+      for (const t of tasks) {
+        const tid = String(t.id || t.name);
+        const planPct = planPctAtDate(t, selectedDate);
+        const planWorkers = estimateTaskLabor(t).workers;
+        const resolved = resolveActualTaskEntry(t, selectedDate, cachedDailyReports);
+        const isActiveOnDate = selectedDate >= t.start && selectedDate <= t.end;
+        draftMap.set(tid, {
+          actualPct: resolved ? Number(resolved.actualPct) || 0 : 0,
+          actualWorkers: resolved?.exact ? Number(resolved.actualWorkers) || 0 : isActiveOnDate ? planWorkers : 0,
+          note: resolved?.exact ? resolved.note || '' : '',
+          updatedBy: resolved?.updatedBy || '',
+          inheritedFrom: resolved && !resolved.exact ? resolved.date : '',
+          planPct,
+          planWorkers: isActiveOnDate ? planWorkers : 0,
+        });
+      }
+
+      const tools = el('div', 'daily-tools-bar');
+      const inDate = document.createElement('input');
+      inDate.type = 'date';
+      inDate.value = selectedDate;
+      inDate.addEventListener('change', () => {
+        if (inDate.value) {
+          selectedDate = inDate.value;
+          renderDailyBody();
+        }
+      });
+
+      const btnToday = el('button', '', '📅 Hôm nay');
+      btnToday.type = 'button';
+      btnToday.addEventListener('click', () => {
+        selectedDate = todayLocalIso();
+        renderDailyBody();
+      });
+
+      const btnMatchSim = el('button', '', '🕒 Theo thanh 4D');
+      btnMatchSim.type = 'button';
+      btnMatchSim.addEventListener('click', () => {
+        const sd = Number(st.state.simDay) || 1;
+        selectedDate = addCalendarDays(sched.projectStart, Math.max(0, sd - 1));
+        renderDailyBody();
+      });
+
+      const btnPrefillPlan = el('button', '', '↺ Điền theo KH Gantt');
+      btnPrefillPlan.type = 'button';
+      btnPrefillPlan.title = 'Điền nhanh % thực tế bằng % kế hoạch Gantt tới ngày đang chọn để chỉnh sửa nhanh';
+      btnPrefillPlan.addEventListener('click', () => {
+        for (const t of tasks) {
+          const tid = String(t.id || t.name);
+          const item = draftMap.get(tid);
+          if (item) {
+            item.actualPct = item.planPct;
+            item.actualWorkers = item.planWorkers;
+          }
+        }
+        updateLiveMetricsAndRows();
+      });
+
+      const btnExport = el('button', 'btn-accent', '📥 Xuất Excel');
+      btnExport.type = 'button';
+
+      const metaSpan = el(
+        'span',
+        'hint',
+        daySaved?.updatedBy ? `Đã lưu bởi: ${daySaved.updatedBy} (${fmtDateTimeVi(daySaved.updatedAt)})` : 'Chưa lưu báo cáo riêng cho ngày này'
+      );
+      tools.append(el('strong', '', 'Ngày báo cáo:'), inDate, btnToday, btnMatchSim, btnPrefillPlan, btnExport, metaSpan);
+
+      const kpiWrap = el('div', 'daily-kpi-grid');
+      const chartBox = el('div', 'daily-chart-box');
+      const sumNoteInput = document.createElement('input');
+      sumNoteInput.className = 'daily-summary-note';
+      sumNoteInput.placeholder = `Ghi chú chung công trường ngày ${fmtViDate(selectedDate)} (VD: thời tiết, vật tư, vướng mắc mặt bằng…)`;
+      sumNoteInput.value = daySaved?.summaryNote || '';
+
+      const tblWrap = el('div', 'gantt-table-wrap');
+      tblWrap.style.maxHeight = '42vh';
+      tblWrap.style.overflow = 'auto';
+      const tbl = el('table', 'rates-table');
+      const thead = el('thead');
+      const hr = el('tr');
+      for (const h of ['Mã', 'Công tác', 'Gantt', 'KH (%)', 'Thực tế (%)', 'Lệch', 'Đánh giá', 'Đối chiếu KH / TT', 'NC (TT/KH)', 'Ghi chú']) {
+        hr.appendChild(el('th', '', h));
+      }
+      thead.appendChild(hr);
+      const tbody = el('tbody');
+      tbl.append(thead, tbody);
+      tblWrap.appendChild(tbl);
+
+      function computeTotals() {
+        let totW = 0;
+        let sumPlan = 0;
+        let sumAct = 0;
+        let sumPlanWorkers = 0;
+        let sumActWorkers = 0;
+        let lateCount = 0;
+        let doneActCount = 0;
+        const rows = tasks.map((t) => {
+          const tid = String(t.id || t.name);
+          const dur = Math.max(1, Number(t.durationDays) || workdaysCount(t.start, t.end));
+          const d = draftMap.get(tid);
+          const varPct = Math.round((d.actualPct - d.planPct) * 10) / 10;
+          totW += dur;
+          sumPlan += dur * d.planPct;
+          sumAct += dur * d.actualPct;
+          sumPlanWorkers += d.planWorkers;
+          sumActWorkers += Number(d.actualWorkers) || 0;
+          if (d.actualPct >= 100) doneActCount += 1;
+          if (d.planPct > 0 && d.actualPct + 5 < d.planPct) lateCount += 1;
+          const statusLabel =
+            d.planPct === 0 && d.actualPct === 0
+              ? 'Chưa tới kỳ'
+              : varPct >= 5
+              ? 'Vượt KH'
+              : varPct <= -5
+              ? 'Chậm KH'
+              : 'Đúng KH';
+          return {
+            id: t.id || '',
+            name: t.name || '',
+            start: t.start,
+            end: t.end,
+            planPct: d.planPct,
+            actualPct: d.actualPct,
+            variancePct: varPct,
+            statusLabel,
+            planWorkers: d.planWorkers,
+            actualWorkers: Number(d.actualWorkers) || 0,
+            note: d.note || '',
+            updatedBy: d.updatedBy || '',
+            inheritedFrom: d.inheritedFrom || '',
+          };
+        });
+        const planPct = totW ? sumPlan / totW : 0;
+        const actualPct = totW ? sumAct / totW : 0;
+        const variancePct = actualPct - planPct;
+        return { rows, planPct, actualPct, variancePct, sumPlanWorkers, sumActWorkers, lateCount, doneActCount };
+      }
+
+      function renderChartAndKpis(summary) {
+        kpiWrap.replaceChildren();
+        const kpis = [
+          ['Kế hoạch Gantt (%)', `${summary.planPct.toFixed(1)}%`],
+          ['Thực tế báo cáo (%)', `${summary.actualPct.toFixed(1)}% (${summary.doneActCount}/${tasks.length} xong)`],
+          [
+            'Chênh lệch vs Gantt',
+            `${summary.variancePct >= 0 ? '+' : ''}${summary.variancePct.toFixed(1)}% (${summary.variancePct >= 2 ? 'Vượt' : summary.variancePct <= -5 ? `Chậm ${summary.lateCount} việc` : 'Đạt KH'})`,
+          ],
+          ['Nhân công ngày báo cáo', `TT ${summary.sumActWorkers} / KH ${summary.sumPlanWorkers} người`],
+        ];
+        for (const [k, v] of kpis) {
+          const card = el('div', 'daily-kpi-card');
+          card.append(el('small', '', k), el('strong', '', v));
+          kpiWrap.appendChild(card);
+        }
+
+        chartBox.replaceChildren();
+        const cHead = el('div', 'daily-chart-head');
+        cHead.append(
+          el('strong', '', 'Biểu đồ Tích lũy S-Curve: Kế hoạch Gantt (xanh nét đứt) vs Thực tế (xanh ngọc)'),
+          el('span', 'hint', `Kỳ Gantt: ${fmtViDate(sched.projectStart)} → ${fmtViDate(sched.projectEnd)}`)
+        );
+        chartBox.append(cHead, buildComparisonChartSvg(sched, selectedDate, draftMap));
+      }
+
+      function updateLiveMetricsAndRows() {
+        const summary = computeTotals();
+        renderChartAndKpis(summary);
+        tbody.replaceChildren();
+        tasks.forEach((t, idx) => {
+          const tid = String(t.id || t.name);
+          const item = draftMap.get(tid);
+          const rowInfo = summary.rows[idx];
+          const tr = el('tr');
+
+          const tdPct = el('td');
+          const inPct = document.createElement('input');
+          inPct.type = 'number';
+          inPct.min = '0';
+          inPct.max = '100';
+          inPct.step = '1';
+          inPct.className = 'daily-tbl-input';
+          inPct.value = String(item.actualPct);
+          if (item.inheritedFrom) inPct.title = `Kế thừa từ ngày ${fmtViDate(item.inheritedFrom)}`;
+          inPct.addEventListener('input', () => {
+            item.actualPct = Math.max(0, Math.min(100, Number(inPct.value) || 0));
+            const s2 = computeTotals();
+            renderChartAndKpis(s2);
+            const r2 = s2.rows[idx];
+            tdVar.textContent = `${r2.variancePct >= 0 ? '+' : ''}${r2.variancePct.toFixed(1)}%`;
+            badgeSpan.textContent = r2.statusLabel;
+            badgeSpan.className = r2.statusLabel === 'Vượt KH' ? 'daily-badge-ahead' : r2.statusLabel === 'Chậm KH' ? 'daily-badge-late' : 'daily-badge-ontrack';
+            actFill.style.width = `${item.actualPct}%`;
+            actFill.className = `daily-bar-actual${item.actualPct + 5 < item.planPct ? ' late' : ''}`;
+          });
+          tdPct.appendChild(inPct);
+
+          const tdVar = el('td', 'num', `${rowInfo.variancePct >= 0 ? '+' : ''}${rowInfo.variancePct.toFixed(1)}%`);
+          const tdStatus = el('td');
+          const badgeSpan = el(
+            'span',
+            rowInfo.statusLabel === 'Vượt KH' ? 'daily-badge-ahead' : rowInfo.statusLabel === 'Chậm KH' ? 'daily-badge-late' : 'daily-badge-ontrack',
+            rowInfo.statusLabel
+          );
+          tdStatus.appendChild(badgeSpan);
+
+          const tdBar = el('td');
+          const dual = el('div', 'daily-dual-bar');
+          const tr1 = el('div', 'daily-bar-track');
+          const planFill = el('div', 'daily-bar-plan');
+          planFill.style.width = `${item.planPct}%`;
+          planFill.title = `Kế hoạch Gantt: ${item.planPct}%`;
+          tr1.appendChild(planFill);
+          const tr2 = el('div', 'daily-bar-track');
+          const actFill = el('div', `daily-bar-actual${item.actualPct + 5 < item.planPct ? ' late' : ''}`);
+          actFill.style.width = `${item.actualPct}%`;
+          actFill.title = `Thực tế: ${item.actualPct}%`;
+          tr2.appendChild(actFill);
+          dual.append(tr1, tr2);
+          tdBar.appendChild(dual);
+
+          const tdW = el('td');
+          tdW.style.whiteSpace = 'nowrap';
+          const inW = document.createElement('input');
+          inW.type = 'number';
+          inW.min = '0';
+          inW.step = '1';
+          inW.className = 'daily-tbl-input';
+          inW.style.width = '54px';
+          inW.value = String(item.actualWorkers);
+          inW.addEventListener('input', () => {
+            item.actualWorkers = Math.max(0, Math.round(Number(inW.value) || 0));
+            renderChartAndKpis(computeTotals());
+          });
+          tdW.append(inW, document.createTextNode(` / ${item.planWorkers}`));
+
+          const tdNote = el('td');
+          const inNote = document.createElement('input');
+          inNote.className = 'daily-note-input';
+          inNote.placeholder = 'Ghi chú…';
+          inNote.value = item.note || '';
+          inNote.addEventListener('input', () => {
+            item.note = inNote.value;
+          });
+          tdNote.appendChild(inNote);
+
+          tr.append(
+            el('td', '', t.id || String(idx + 1)),
+            el('td', '', t.name || ''),
+            el('td', '', `${fmtShortDate(t.start)}→${fmtShortDate(t.end)}`),
+            el('td', 'num', `${item.planPct}%`),
+            tdPct,
+            tdVar,
+            tdStatus,
+            tdBar,
+            tdW,
+            tdNote
+          );
+          tbody.appendChild(tr);
+        });
+      }
+
+      btnExport.addEventListener('click', async () => {
+        const s = computeTotals();
+        try {
+          const resp = await fetch('/api/daily-reports/export', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              date: selectedDate,
+              fileName: st?.state?.model?.fileName || 'Du_an_IFC',
+              rows: s.rows,
+              summary: {
+                planPct: s.planPct,
+                actualPct: s.actualPct,
+                variancePct: s.variancePct,
+                planWorkers: s.sumPlanWorkers,
+                actualWorkers: s.sumActWorkers,
+                summaryNote: sumNoteInput.value,
+              },
+            }),
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Bao_cao_ngay_${selectedDate}.xlsx`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          st?.setStatus?.(`Đã xuất Excel báo cáo ngày ${fmtViDate(selectedDate)} so với Biểu đồ Gantt.`);
+        } catch (err) {
+          st?.setStatus?.(`Lỗi xuất Excel báo cáo ngày: ${err.message}`, true);
+        }
+      });
+
+      updateLiveMetricsAndRows();
+      modal.body.append(tools, kpiWrap, chartBox, sumNoteInput, tblWrap);
+
+      const rightBtns = el('div', 'model-picker-actions');
+      const btnClose = el('button', '', 'Đóng');
+      btnClose.type = 'button';
+      btnClose.addEventListener('click', modal.close);
+
+      const btnSave = el('button', 'btn-primary', '💾 Lưu Báo cáo Ngày (Đồng bộ nhóm)');
+      btnSave.type = 'button';
+      btnSave.addEventListener('click', async () => {
+        btnSave.disabled = true;
+        const entries = {};
+        for (const [tid, item] of draftMap.entries()) {
+          entries[tid] = {
+            actualPct: Number(item.actualPct) || 0,
+            actualWorkers: Number(item.actualWorkers) || 0,
+            note: item.note || '',
+          };
+        }
+        try {
+          const resp = await fetch('/api/daily-reports', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              date: selectedDate,
+              summaryNote: sumNoteInput.value || '',
+              entries,
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+          cachedDailyReports = data.allReports || cachedDailyReports;
+          if (data.workspaceVersion) window.__WORKSPACE_ACK_VERSION__?.(data.workspaceVersion);
+          window.dispatchEvent(new CustomEvent('ifc-studio-daily'));
+          st?.setStatus?.(`Đã lưu & đồng bộ báo cáo thực tế ngày ${fmtViDate(selectedDate)}.`);
+          renderDailyBody();
+        } catch (err) {
+          st?.setStatus?.(`Lỗi lưu báo cáo ngày: ${err.message}`, true);
+          btnSave.disabled = false;
+        }
+      });
+
+      rightBtns.append(btnClose, btnSave);
+      modal.foot.append(el('span', 'hint', 'Dữ liệu đồng bộ tự động giữa Admin và toàn bộ tài khoản con.'), rightBtns);
+    }
+
+    renderDailyBody();
+  }
+
+  openDailyReportFn = openDailyReportModal;
+  window.addEventListener('ifc-studio-daily', () => {
+    if (!modal.hidden) openDailyReportModal(selectedDate);
+  });
+}
+
 function initProFeatures() {
   mountModelSwitcher();
   mountLeftPanelToggle();
@@ -2826,9 +4391,10 @@ function initProFeatures() {
   mount5DProFeatures();
   mount4DGanttEditor();
   mountInlineGanttBoard();
-  mountMobileShare();
   mountUserAdmin();
   mountMobileExperience();
+  mountDailyProgressReport();
+  mountWorkspaceSync();
   initFieldMode();
 }
 

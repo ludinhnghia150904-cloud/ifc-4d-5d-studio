@@ -1,176 +1,29 @@
 {
-  "projectStart": "2026-12-02",
-  "projectEnd": "2027-02-10",
-  "totalDays": 71,
-  "options": {
-    "startDate": "2026-12-02",
-    "workdaysOnly": true
-  },
+  "projectStart": "2026-12-01",
+  "projectEnd": "2026-12-12",
+  "totalDays": 12,
+  "source": "import",
   "tasks": [
     {
       "id": "T1",
-      "name": "Móng - Tang 1",
-      "storey": "Tang 1",
-      "ifcType": "IFCFOOTING",
-      "start": "2026-12-02",
-      "end": "2026-12-03",
-      "durationDays": 2,
-      "quantity": 18.432,
-      "unit": "m³",
-      "metric": "volume",
-      "elementCount": 9,
+      "name": "Cot tang 1 (TK con sua)",
+      "start": "2026-12-01",
+      "end": "2026-12-06",
+      "durationDays": 6,
+      "workers": 7,
       "elementIDs": [
-        44,
-        61,
-        78,
-        95,
-        112,
-        129,
-        146,
-        163,
-        180
+        1
       ]
     },
     {
       "id": "T2",
-      "name": "Cột - Tang 1",
-      "storey": "Tang 1",
-      "ifcType": "IFCCOLUMN",
-      "start": "2026-12-04",
-      "end": "2026-12-04",
-      "durationDays": 1,
-      "quantity": 5.328,
-      "unit": "m³",
-      "metric": "volume",
-      "elementCount": 9,
-      "elementIDs": [
-        197,
-        214,
-        231,
-        248,
-        265,
-        282,
-        299,
-        316,
-        333
-      ]
-    },
-    {
-      "id": "T3",
-      "name": "Sàn - Tang 1",
-      "storey": "Tang 1",
-      "ifcType": "IFCSLAB",
+      "name": "San tang 1",
       "start": "2026-12-07",
-      "end": "2026-12-11",
-      "durationDays": 5,
-      "quantity": 49.152,
-      "unit": "m³",
-      "metric": "volume",
-      "elementCount": 1,
+      "end": "2026-12-12",
+      "durationDays": 6,
+      "workers": 9,
       "elementIDs": [
-        350
-      ]
-    },
-    {
-      "id": "T4",
-      "name": "Tường - Tang 1",
-      "storey": "Tang 1",
-      "ifcType": "IFCWALL",
-      "start": "2026-12-14",
-      "end": "2026-12-30",
-      "durationDays": 13,
-      "quantity": 361.28,
-      "unit": "m²",
-      "metric": "area",
-      "elementCount": 8,
-      "elementIDs": [
-        367,
-        384,
-        401,
-        418,
-        435,
-        452,
-        469,
-        486
-      ]
-    },
-    {
-      "id": "T5",
-      "name": "Cột - Tang 2",
-      "storey": "Tang 2",
-      "ifcType": "IFCCOLUMN",
-      "start": "2026-12-31",
-      "end": "2026-12-31",
-      "durationDays": 1,
-      "quantity": 5.328,
-      "unit": "m³",
-      "metric": "volume",
-      "elementCount": 9,
-      "elementIDs": [
-        503,
-        520,
-        537,
-        554,
-        571,
-        588,
-        605,
-        622,
-        639
-      ]
-    },
-    {
-      "id": "T6",
-      "name": "Sàn - Tang 2",
-      "storey": "Tang 2",
-      "ifcType": "IFCSLAB",
-      "start": "2027-01-01",
-      "end": "2027-01-07",
-      "durationDays": 5,
-      "quantity": 49.152,
-      "unit": "m³",
-      "metric": "volume",
-      "elementCount": 1,
-      "elementIDs": [
-        656
-      ]
-    },
-    {
-      "id": "T7",
-      "name": "Tường - Tang 2",
-      "storey": "Tang 2",
-      "ifcType": "IFCWALL",
-      "start": "2027-01-08",
-      "end": "2027-01-26",
-      "durationDays": 13,
-      "quantity": 361.28,
-      "unit": "m²",
-      "metric": "area",
-      "elementCount": 8,
-      "elementIDs": [
-        673,
-        690,
-        707,
-        724,
-        741,
-        758,
-        775,
-        792
-      ]
-    },
-    {
-      "id": "T8",
-      "name": "Mái - Tang 2",
-      "storey": "Tang 2",
-      "ifcType": "IFCROOF",
-      "start": "2027-01-27",
-      "end": "2027-02-10",
-      "durationDays": 11,
-      "quantity": 361.68,
-      "unit": "m²",
-      "metric": "area",
-      "elementCount": 1,
-      "elementIDs": [
-        809
+        2
       ]
     }
   ]

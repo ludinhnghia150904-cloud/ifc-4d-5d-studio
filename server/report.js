@@ -77,10 +77,13 @@ export function buildMarkdownReport(data) {
   lines.push('| Chỉ tiêu | Giá trị |');
   lines.push('| --- | ---: |');
   lines.push(`| Số cấu kiện | ${integerVi.format(quantities.totals.count)} |`);
-  lines.push(`| Tổng thể tích bê tông | ${formatNumberVi(quantities.totals.volume)} m³ |`);
-  lines.push(`| Tổng diện tích bề mặt | ${formatNumberVi(quantities.totals.area)} m² |`);
-  lines.push(`| Khối lượng thép ước lượng | ${formatNumberVi(quantities.totals.steelKg)} kg |`);
-  lines.push(`| Trọng lượng thép ước lượng | ${formatNumberVi(quantities.totals.steelKn)} kN |`);
+  lines.push(`| Tổng thể tích bê tông thực tế | ${formatNumberVi(quantities.totals.concreteVolume ?? quantities.totals.volume)} m³ |`);
+  lines.push(
+    `| ${data.hasRealRebar ? `Khối lượng thép thực tế (${integerVi.format(data.realRebarCount || 0)} thanh IFC)` : 'Khối lượng thép ước lượng'} | ${formatNumberVi(quantities.totals.steelKg)} kg (${formatNumberVi(quantities.totals.steelKg / 1000)} tấn) |`
+  );
+  lines.push(
+    `| ${data.hasRealRebar ? 'Trọng lượng thép thực tế' : 'Trọng lượng thép ước lượng'} | ${formatNumberVi(quantities.totals.steelKn)} kN |`
+  );
   lines.push(`| **Tổng dự toán** | **${formatVnd(total)}** |`);
   lines.push('');
 
@@ -128,55 +131,193 @@ export function buildMarkdownReport(data) {
   return lines.join('\n');
 }
 
-/** Dựng workbook Excel gồm 3 sheet: TongHop, CongTac, DuToan. */
+/** Dựng workbook Excel chuẩn NĐ 206/2026/NĐ-CP & TT 36/2026/TT-BXD:
+ *  TongHopDuToan, DuToanChiTiet, ChietTinhDonGia, KhoiLuong_QTO, ChiTietTungCauKien. */
 export function buildWorkbook(data) {
-  const { fileName, summary, quantities, boq, total, generatedAt } = data;
+  const { fileName, summary, quantities, boq, total, generatedAt, summary206, unitBreakdowns = [], qtoByType = [], elementQtoDetails = [] } = data;
   const wb = XLSX.utils.book_new();
+  const legalLine =
+    summary206?.legalBasis ||
+    'Nghị định 206/2026/NĐ-CP; Thông tư 36/2026/TT-BXD; Định mức Thông tư 12/2021/TT-BXD & 09/2024/TT-BXD';
+  const priceLine = summary206?.priceBasis || 'Công bố giá Sở Xây dựng';
 
+  // Sheet 1: Tổng hợp dự toán chi phí xây dựng theo NĐ 206/2026/NĐ-CP
+  const s206 = summary206 || {};
+  const r206 = s206.rates || {};
   const info = [
-    ['BÁO CÁO KHỐI LƯỢNG VÀ DỰ TOÁN'],
-    ['File IFC', fileName || ''],
+    ['BẢNG TỔNG HỢP DỰ TOÁN CHI PHÍ XÂY DỰNG'],
+    ['Căn cứ pháp lý', legalLine],
+    ['Căn cứ giá địa phương', priceLine],
+    ['File mô hình IFC', fileName || ''],
+    ['Loại công trình', s206.projectTypeLabel || 'Công trình Dân dụng'],
     ['Thời điểm xuất', generatedAt || new Date().toLocaleString('vi-VN')],
-    ['Đơn vị chiều dài IFC', summary.lengthUnit?.label || 'm'],
-    ['Hệ số về m', summary.lengthUnitScale ?? 1],
-    ['Đơn vị báo cáo', 'm, m³, m², kg, kN, VNĐ'],
+    ['Đơn vị chiều dài IFC', `${summary.lengthUnit?.label || 'm'} (hệ số ${summary.lengthUnitScale ?? 1} về m)`],
     [],
-    ['Chỉ tiêu', 'Giá trị'],
-    ['Số cấu kiện', quantities.totals.count],
-    ['Tổng thể tích (m³)', quantities.totals.volume],
-    ['Tổng diện tích (m²)', quantities.totals.area],
-    ['Khối lượng thép (kg)', quantities.totals.steelKg],
-    ['Trọng lượng thép (kN)', quantities.totals.steelKn],
-    ['Tổng dự toán (VNĐ)', total],
+    ['STT', 'Khoản mục chi phí', 'Ký hiệu / Công thức', 'Tỷ lệ (%)', 'Giá trị (VNĐ)'],
+    ['I', 'CHI PHÍ TRỰC TIẾP', 'T = VL + NC + M', '', s206.T ?? total],
+    ['1', 'Chi phí vật liệu', 'VL', '', s206.VL ?? 0],
+    ['2', 'Chi phí nhân công', 'NC', '', s206.NC ?? 0],
+    ['3', 'Chi phí máy thi công', 'M', '', s206.M ?? 0],
+    ['II', 'CHI PHÍ GIÁN TIẾP', 'GT = CPC + NT + KXD', '', s206.GT ?? 0],
+    ['1', 'Chi phí chung', 'T × tỷ lệ', `${r206.cpcRate ?? 0}%`, s206.cpc ?? 0],
+    ['2', 'Chi phí nhà tạm tại hiện trường để ở và điều hành thi công', 'T × tỷ lệ', `${r206.ntRate ?? 0}%`, s206.nt ?? 0],
+    ['3', 'Chi phí một số công việc không xác định khối lượng từ thiết kế', 'T × tỷ lệ', `${r206.kxdRate ?? 0}%`, s206.kxd ?? 0],
+    ['III', 'THU NHẬP CHỊU THUẾ TÍNH TRƯỚC', 'TL = (T + GT) × tỷ lệ', `${r206.tlRate ?? 0}%`, s206.TL ?? 0],
+    ['IV', 'CHI PHÍ XÂY DỰNG TRƯỚC THUẾ', 'G_tt = T + GT + TL', '', s206.G_truoc_thue ?? total],
+    ['V', 'THUẾ GIÁ TRỊ GIA TĂNG', 'GTGT = G_tt × thuế suất', `${r206.vatRate ?? 8}%`, s206.GTGT ?? 0],
+    ['VI', 'TỔNG CHI PHÍ XÂY DỰNG SAU THUẾ', 'G_xd = T + GT + TL + GTGT', '', s206.G_xd ?? total],
   ];
   const wsInfo = XLSX.utils.aoa_to_sheet(info);
-  wsInfo['!cols'] = [{ wch: 26 }, { wch: 30 }];
-  XLSX.utils.book_append_sheet(wb, wsInfo, 'TongHop');
+  wsInfo['!cols'] = [{ wch: 8 }, { wch: 52 }, { wch: 24 }, { wch: 12 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, wsInfo, 'TongHopDuToan');
 
-  const typeRows = [
-    ['IfcClass', 'Số lượng', 'Thể tích (m³)', 'Diện tích (m²)', 'Thép (kg)', 'Thép (kN)'],
-    ...quantities.byType.map((r) => [r.ifcType, r.count, r.volume, r.area, r.steelKg, r.steelKn]),
-  ];
-  const wsType = XLSX.utils.aoa_to_sheet(typeRows);
-  wsType['!cols'] = [{ wch: 24 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
-  XLSX.utils.book_append_sheet(wb, wsType, 'TheoLoai');
-
-  const workRows = [
-    ['Công tác', 'Đơn vị', 'Khối lượng', 'Thép (kg)', 'Thép (kN)'],
-    ...quantities.byWork.map((r) => [r.work, r.unit, r.quantity, r.steelKg, r.steelKn]),
-  ];
-  const wsWork = XLSX.utils.aoa_to_sheet(workRows);
-  wsWork['!cols'] = [{ wch: 20 }, { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
-  XLSX.utils.book_append_sheet(wb, wsWork, 'TheoCongTac');
-
+  // Sheet 2: Bảng Dự toán chi tiết theo Mã hiệu định mức & Căn cứ tính toán
   const boqRows = [
-    ['Mã', 'Mô tả', 'Đơn vị', 'Khối lượng', 'Đơn giá (VNĐ)', 'Thành tiền (VNĐ)'],
-    ...boq.map((r) => [r.ma, r.mo_ta, r.don_vi, r.khoi_luong, r.don_gia, r.thanh_tien]),
-    ['', 'Tổng cộng', '', '', '', total],
+    ['BẢNG DỰ TOÁN CHI TIẾT KHỐI LƯỢNG & ĐƠN GIÁ XÂY DỰNG'],
+    ['Căn cứ pháp lý', legalLine, '', 'Bảng giá', priceLine],
+    [],
+    [
+      'STT',
+      'Mã hiệu ĐM',
+      'Tên công tác (theo ĐM TT 12/2021 & 09/2024)',
+      'Đơn vị',
+      'Khối lượng',
+      'Căn cứ tính toán / Diễn giải QTO (TT 36/2026/TT-BXD)',
+      'ĐG Vật liệu',
+      'ĐG Nhân công',
+      'ĐG Máy TC',
+      'Đơn giá tổng hợp',
+      'TT Vật liệu',
+      'TT Nhân công',
+      'TT Máy TC',
+      'Thành tiền (VNĐ)',
+    ],
+    ...boq.map((r, i) => [
+      i + 1,
+      r.code || r.ma,
+      r.mo_ta,
+      r.don_vi,
+      r.khoi_luong,
+      r.formulaNote || (r.isEstimated ? 'Ước tính theo hệ số' : 'Đo từ IFC'),
+      r.dgVL ?? 0,
+      r.dgNC ?? 0,
+      r.dgM ?? 0,
+      r.don_gia ?? 0,
+      r.ttVL ?? 0,
+      r.ttNC ?? 0,
+      r.ttM ?? 0,
+      r.thanh_tien ?? 0,
+    ]),
+    ['', '', 'CỘNG CHI PHÍ TRỰC TIẾP (T = VL + NC + M)', '', '', '', '', '', '', '', s206.VL ?? 0, s206.NC ?? 0, s206.M ?? 0, s206.T ?? total],
+    ['', '', 'TỔNG CHI PHÍ XÂY DỰNG SAU THUẾ (G_xd)', '', '', '', '', '', '', '', '', '', '', s206.G_xd ?? total],
   ];
   const wsBoq = XLSX.utils.aoa_to_sheet(boqRows);
-  wsBoq['!cols'] = [{ wch: 16 }, { wch: 46 }, { wch: 8 }, { wch: 14 }, { wch: 16 }, { wch: 18 }];
-  XLSX.utils.book_append_sheet(wb, wsBoq, 'DuToan');
+  wsBoq['!cols'] = [
+    { wch: 6 },
+    { wch: 13 },
+    { wch: 42 },
+    { wch: 9 },
+    { wch: 13 },
+    { wch: 48 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 15 },
+    { wch: 15 },
+    { wch: 15 },
+    { wch: 18 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsBoq, 'DuToanChiTiet');
+
+  // Sheet 3: Bảng Chiết tính đơn giá chi tiết (VL - NC - M)
+  const bdRows = [
+    ['BẢNG CHIẾT TÍNH ĐƠN GIÁ CHI TIẾT'],
+    ['Căn cứ', `${legalLine} · ${priceLine}`],
+    [],
+    ['Mã hiệu ĐM', 'Tên công tác', 'Đơn vị ĐM', 'Nhóm', 'Mã VT/NC/M', 'Tên hao phí', 'Đơn vị', 'Hao phí ĐM', 'Đơn giá gốc', 'Hệ số KV', 'Đơn giá KV', 'Thành tiền (VNĐ)'],
+  ];
+  for (const bd of unitBreakdowns) {
+    for (const d of bd.details || []) {
+      bdRows.push([bd.code, bd.name, bd.unit, d.type, d.id, d.name, d.unit, d.qty, d.basePrice, d.multiplier, d.unitPrice, Math.round(d.amount)]);
+    }
+    bdRows.push([bd.code, `Cộng đơn giá ${bd.code} (VL: ${bd.dgVL} · NC: ${bd.dgNC} · M: ${bd.dgM})`, bd.unit, '', '', '', '', '', '', '', '', bd.unitPrice]);
+  }
+  const wsBd = XLSX.utils.aoa_to_sheet(bdRows);
+  wsBd['!cols'] = [{ wch: 12 }, { wch: 38 }, { wch: 10 }, { wch: 7 }, { wch: 14 }, { wch: 32 }, { wch: 9 }, { wch: 11 }, { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 16 }];
+  XLSX.utils.book_append_sheet(wb, wsBd, 'ChietTinhDonGia');
+
+  // Sheet 4: Đo bóc khối lượng theo cấu kiện IFC (TT 36/2026/TT-BXD)
+  const qtoRows = [
+    ['BẢNG ĐO BÓC KHỐI LƯỢNG TỪ MÔ HÌNH IFC (TT 36/2026/TT-BXD)'],
+    ['IfcClass', 'Số lượng', 'NetVolume (m³)', 'NetArea (m²)', 'Length (m)', 'Số CK có Qto chuẩn'],
+    ...(qtoByType.length
+      ? qtoByType.map((r) => [r.ifcType, r.count, r.netVolume, r.netArea, r.length, r.qtoCount])
+      : quantities.byType.map((r) => [r.ifcType, r.count, r.volume, r.area, 0, 0])),
+  ];
+  const wsQto = XLSX.utils.aoa_to_sheet(qtoRows);
+  wsQto['!cols'] = [{ wch: 24 }, { wch: 11 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, wsQto, 'KhoiLuong_QTO');
+
+  // Sheet 5: Bảng khối lượng & ván khuôn chi tiết TỪNG CẤU KIỆN MỘT (Cột, Dầm, Sàn, Móng, Tường...)
+  const elRows = [
+    ['BẢNG KHỐI LƯỢNG & VÁN KHUÔN CHI TIẾT TỪNG CẤU KIỆN'],
+    ['Căn cứ', `${legalLine} · Mỗi dòng là 1 cấu kiện IFC riêng biệt`],
+    [],
+    [
+      'STT',
+      'Loại cấu kiện',
+      'IfcClass',
+      'Tên cấu kiện',
+      'Tầng',
+      'GlobalId',
+      'Mã ĐM chính',
+      'Thể tích (m³)',
+      'Diện tích (m²)',
+      'Ván khuôn (m²)',
+      'Ván khuôn (100m²)',
+      'Mã ĐM VK',
+      'Cốt thép (kg)',
+      'Thành tiền cấu kiện (VNĐ)',
+      'Diễn giải / Nguồn đo',
+    ],
+    ...elementQtoDetails.map((r) => [
+      r.index,
+      r.ifcLabel,
+      r.ifcType,
+      r.name,
+      r.storey || '—',
+      r.globalId || '',
+      r.mainCode || '',
+      r.netVolume,
+      r.netArea,
+      r.formworkM2,
+      r.formwork100m2,
+      r.formworkCode || '',
+      r.steelKg,
+      r.totalCost,
+      r.formulaNote || r.source || '',
+    ]),
+  ];
+  const wsEl = XLSX.utils.aoa_to_sheet(elRows);
+  wsEl['!cols'] = [
+    { wch: 6 },
+    { wch: 14 },
+    { wch: 20 },
+    { wch: 36 },
+    { wch: 14 },
+    { wch: 24 },
+    { wch: 12 },
+    { wch: 13 },
+    { wch: 13 },
+    { wch: 14 },
+    { wch: 15 },
+    { wch: 11 },
+    { wch: 13 },
+    { wch: 18 },
+    { wch: 46 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsEl, 'ChiTietTungCauKien');
 
   return wb;
 }

@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
+import XLSX from 'xlsx';
 import {
   BCF_FILE,
   BCF_SNAPSHOT_DIR,
@@ -47,13 +48,120 @@ import {
   writeTopics,
 } from './bcf.js';
 import { createAuthManager } from './auth.js';
+import {
+  buildQtoAndBoq,
+  importPricesFromBuffer,
+  loadEstimateConfig,
+  loadNorms,
+  loadPrices,
+  saveEstimateConfig,
+  saveNorms,
+  savePrices,
+} from './estimation.js';
 
 for (const dir of [UPLOAD_DIR, DATA_DIR, METHODS_DIR, OUTPUT_DIR, BCF_SNAPSHOT_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
 const SHARE_DIR = path.join(DATA_DIR, 'shares');
+const WORKSPACE_FILE = path.join(DATA_DIR, 'active_workspace.json');
+const DAILY_REPORTS_FILE = path.join(DATA_DIR, 'daily_reports.json');
+const MODEL_STATES_DIR = path.join(DATA_DIR, 'model_states');
 fs.mkdirSync(SHARE_DIR, { recursive: true });
+fs.mkdirSync(MODEL_STATES_DIR, { recursive: true });
+
+function readWorkspace() {
+  try {
+    if (fs.existsSync(WORKSPACE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(WORKSPACE_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {}
+  return {
+    version: 0,
+    updatedAt: null,
+    updatedBy: 'Quản trị viên',
+    action: 'init',
+    model: null,
+    schedule: null,
+    scheduleSource: '',
+    scheduleB: null,
+    scheduleBSource: '',
+    compareOpen: false,
+    unbuiltMode: 'hide',
+  };
+}
+
+function resolveActorName(req, auth) {
+  const sess = auth.getSessionFromReq(req);
+  if (sess?.fullName || sess?.username) return sess.fullName || sess.username;
+  return isRemoteRequest(req) ? 'Kỹ sư Hiện trường' : 'Quản trị viên';
+}
+
+function saveModelState(uploadedName, data) {
+  const safe = uploadedName ? safeFileName(uploadedName) : '';
+  if (!safe) return;
+  try {
+    const file = path.join(MODEL_STATES_DIR, `${safe}.json`);
+    let prev = {};
+    if (fs.existsSync(file)) prev = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const next = { ...prev, ...data, uploadedName: safe, updatedAt: new Date().toISOString() };
+    fs.writeFileSync(file, JSON.stringify(next), 'utf8');
+  } catch {}
+}
+
+function readModelState(uploadedName) {
+  const safe = uploadedName ? safeFileName(uploadedName) : '';
+  if (!safe) return null;
+  try {
+    const file = path.join(MODEL_STATES_DIR, `${safe}.json`);
+    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {}
+  return null;
+}
+
+function writeWorkspace(patch, actorLabel = 'Quản trị viên', action = 'update') {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const prev = readWorkspace();
+  const next = {
+    ...prev,
+    ...patch,
+    version: (Number(prev.version) || 0) + 1,
+    updatedAt: new Date().toISOString(),
+    updatedBy: actorLabel || prev.updatedBy || 'Quản trị viên',
+    action,
+  };
+  fs.writeFileSync(WORKSPACE_FILE, JSON.stringify(next), 'utf8');
+  if (next.model?.uploadedName) {
+    saveModelState(next.model.uploadedName, {
+      fileName: next.model.fileName,
+      size: next.model.size,
+      schedule: next.schedule || null,
+      scheduleSource: next.scheduleSource || '',
+      scheduleB: next.scheduleB || null,
+      scheduleBSource: next.scheduleBSource || '',
+      compareOpen: Boolean(next.compareOpen),
+    });
+  }
+  return next;
+}
+
+function readDailyReports() {
+  try {
+    if (fs.existsSync(DAILY_REPORTS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DAILY_REPORTS_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        return { version: Number(parsed.version) || 1, byDate: parsed.byDate || {} };
+      }
+    }
+  } catch {}
+  return { version: 1, byDate: {} };
+}
+
+function writeDailyReports(data) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(DAILY_REPORTS_FILE, JSON.stringify(data, null, 2), 'utf8');
+}
 
 /** Danh sách địa chỉ IPv4 mạng LAN/Wi-Fi của máy chủ (để kỹ sư cùng mạng mở bằng điện thoại). */
 export function lanAddresses() {
@@ -79,17 +187,11 @@ export function isRemoteRequest(req) {
   return !isLoopback(req.socket?.remoteAddress);
 }
 
-// Thiết bị từ xa (điện thoại hiện trường) chỉ được XEM: chặn các API ghi/sửa dữ liệu trên máy chủ.
+// Các route chỉ máy chủ/quản trị mới được chỉnh sửa cấu hình hệ thống (còn IFC, tiến độ chung, báo cáo ngày & BCF cho phép cả nhóm đồng bộ).
 const REMOTE_WRITE_BLOCK = [
-  /^\/api\/upload$/,
   /^\/api\/rates(\/reset)?$/,
-  /^\/api\/schedule$/,
-  /^\/api\/schedule\/(generate|import)$/,
   /^\/api\/methods/,
-  /^\/api\/share$/,
   /^\/api\/tunnel/,
-  /^\/api\/bcf/,
-  /^\/api\/report/,
 ];
 
 // Quản lý đường hầm Internet (4G/5G) cho điện thoại ngoài công trường.
@@ -270,29 +372,73 @@ export function slimElements(elements) {
     storey: el.storey || '',
     volume: Number(el.volume) || 0,
     area: Number(el.area) || 0,
+    length: Number(el.length) || 0,
+    ...(Number(el.diameterMm) > 0 ? { diameterMm: Number(el.diameterMm) } : {}),
+    ...(Number(el.barCount) > 0 ? { barCount: Number(el.barCount) } : {}),
+    ...(Number(el.openingArea) > 0 ? { openingArea: Number(el.openingArea) } : {}),
     ...(Number(el.qtoVolume) > 0 ? { qtoVolume: Number(el.qtoVolume) } : {}),
     ...(Number(el.qtoArea) > 0 ? { qtoArea: Number(el.qtoArea) } : {}),
+    ...(Number(el.qtoLength) > 0 ? { qtoLength: Number(el.qtoLength) } : {}),
   }));
 }
 
-/** Tính khối lượng và dự toán từ payload client gửi lên. */
+/** Tính khối lượng (TT 36/2026) và dự toán (NĐ 206/2026 & TT 12/2021) từ payload client gửi lên. */
 export function computeReportData(body, rates = loadRates(), options = {}) {
   const elements = slimElements(body.elements);
-  const quantities = computeQuantities(elements, { steelRatio: rates.steelRatio });
-  const boq = buildBOQ(quantities, rates.items || []);
-  const total = sumBOQ(boq);
+  const normsData = loadNorms();
+  const pricesData = loadPrices();
+  const configData = loadEstimateConfig();
+  const est = buildQtoAndBoq({ elements, normsData, pricesData, configData });
+
+  const quantities = computeQuantities(elements, { steelRatio: configData.qtoFactors?.steelRatio || rates.steelRatio });
+  // Đồng bộ bảng byWork theo đơn vị chuẩn định mức (m³, 100m², tấn, m², cái) và diễn giải cách tính
+  quantities.byWork = est.boq.map((b) => ({
+    code: b.code,
+    work: b.mo_ta,
+    unit: b.don_vi,
+    quantity: b.khoi_luong,
+    formulaNote: b.formulaNote,
+    isEstimated: b.isEstimated,
+    steelKg: b.don_vi === 'tấn' ? b.khoi_luong * 1000 : 0,
+    steelKn: b.don_vi === 'tấn' ? b.khoi_luong * 9.81 : 0,
+  }));
+  quantities.totals.concreteVolume = est.totalConcreteVol;
+  if (est.hasRealRebar) {
+    const realRebarTons = est.boq.filter((b) => b.don_vi === 'tấn').reduce((s, b) => s + b.khoi_luong, 0);
+    quantities.totals.steelKg = realRebarTons * 1000;
+    quantities.totals.steelKn = realRebarTons * 9.81;
+  }
+
+  const boq = est.boq;
+  const total = est.summary206.G_xd;
   const includeEstimates = options.includeEstimates !== false;
   const elementEstimates = includeEstimates
-    ? buildElementEstimates(elements, rates.items || [], rates.steelRatio)
+    ? buildElementEstimates(elements, rates.items || [], configData.qtoFactors?.steelRatio || rates.steelRatio)
     : [];
   const summary = {
     elementCount: elements.length,
     totalVolume: quantities.totals.volume,
+    totalConcreteVolume: est.totalConcreteVol,
     totalArea: quantities.totals.area,
     lengthUnit: body.summary?.lengthUnit || { label: 'm' },
     lengthUnitScale: body.summary?.lengthUnitScale ?? 1,
   };
-  return { fileName: body.fileName || 'mo-hinh.ifc', elements, summary, quantities, boq, elementEstimates, total, rates };
+  return {
+    fileName: body.fileName || 'mo-hinh.ifc',
+    elements,
+    summary,
+    quantities,
+    boq,
+    unitBreakdowns: est.unitBreakdowns,
+    qtoByType: est.qtoByType,
+    elementQtoDetails: est.elementQtoDetails,
+    summary206: est.summary206,
+    hasRealRebar: est.hasRealRebar,
+    realRebarCount: est.realRebarCount,
+    elementEstimates,
+    total,
+    rates,
+  };
 }
 
 /** Tên file an toàn: bỏ đường dẫn, chỉ cho ký tự thường dùng. */
@@ -539,15 +685,14 @@ export function createApp(options = {}) {
 
     const role = sess?.role || 'viewer';
     const fullPath = `/api${req.path}`;
-    // Cho phép tính toán tiến độ tạm trong bộ nhớ (save: false) khi mở file .ifc trên điện thoại
-    if (fullPath === '/api/schedule/generate' && req.method === 'POST' && req.body?.options?.save === false) {
+    // Cho phép tài khoản con đã đăng nhập (hoặc truy cập mở khi tắt đăng nhập) cùng lưu IFC, nhập/sửa tiến độ chung, báo cáo ngày & BCF
+    if (
+      /^\/api\/(upload|share|schedule|workspace|daily-reports|bcf|quantities|cashflow|query|preview|report)/.test(fullPath) ||
+      fullPath === '/api/schedule/generate' ||
+      fullPath === '/api/schedule/import'
+    ) {
       return next();
     }
-    // Kỹ sư giám sát BCF được phép gửi ghi chú BCF từ công trường
-    if ((role === 'bcf_reporter' || role === 'editor') && /^\/api\/bcf(\/import)?$/.test(fullPath) && req.method === 'POST') {
-      return next();
-    }
-    // Kỹ sư BIM (editor) được phép đổi file IFC, lưu tiến độ, đơn giá & cập nhật link chia sẻ từ điện thoại/Cloud
     if (role === 'editor' && !/^\/api\/tunnel/.test(fullPath)) {
       return next();
     }
@@ -621,6 +766,8 @@ export function createApp(options = {}) {
   // Danh sách các file .ifc hiện có trên máy chủ (để chọn/đổi nhanh trên điện thoại hoặc máy tính).
   app.get('/api/models', (_req, res) => {
     try {
+      const ws = readWorkspace();
+      const activeUploaded = ws?.model?.uploadedName ? safeFileName(ws.model.uploadedName) : '';
       const shareByUpload = new Map();
       const shareFiles = fs
         .readdirSync(SHARE_DIR)
@@ -648,42 +795,281 @@ export function createApp(options = {}) {
           const full = path.join(UPLOAD_DIR, f);
           const st = fs.statSync(full);
           const sh = shareByUpload.get(f);
+          const mState = readModelState(f);
           return {
             name: f,
-            fileName: sh?.title || f.replace(/-\d+(?:-\d+)?\.ifc$/i, '.ifc'),
+            fileName: mState?.fileName || sh?.title || f.replace(/-\d+(?:-\d+)?\.ifc$/i, '.ifc'),
             size: st.size,
             mtimeMs: st.mtimeMs,
             mtime: new Date(st.mtimeMs).toISOString(),
             shareId: sh?.id || null,
+            hasSavedSchedule: Boolean(mState?.schedule?.tasks?.length),
+            isActiveWorkspace: Boolean(activeUploaded && activeUploaded === f),
             isSample: false,
           };
         })
-        .sort((a, b) => b.mtimeMs - a.mtimeMs);
+        .sort((a, b) => (a.isActiveWorkspace === b.isActiveWorkspace ? b.mtimeMs - a.mtimeMs : a.isActiveWorkspace ? -1 : 1));
       models.push(...uploads);
 
       if (fs.existsSync(SAMPLE_IFC)) {
         const st = fs.statSync(SAMPLE_IFC);
         const sName = path.basename(SAMPLE_IFC);
-        models.push({
-          name: sName,
-          fileName: `${sName} (Công trình mẫu)`,
-          size: st.size,
-          mtimeMs: st.mtimeMs,
-          mtime: new Date(st.mtimeMs).toISOString(),
-          shareId: null,
-          isSample: true,
-        });
+        if (!models.some((m) => m.name === sName)) {
+          models.push({
+            name: sName,
+            fileName: `${sName} (Công trình mẫu)`,
+            size: st.size,
+            mtimeMs: st.mtimeMs,
+            mtime: new Date(st.mtimeMs).toISOString(),
+            shareId: null,
+            hasSavedSchedule: false,
+            isActiveWorkspace: Boolean(activeUploaded && activeUploaded === sName),
+            isSample: true,
+          });
+        }
       }
 
-      res.json({ ok: true, models });
+      res.json({ ok: true, models, activeModel: activeUploaded || null, workspaceVersion: ws?.version || 0 });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }
   });
 
-  // Lấy phiên chia sẻ mới nhất (hoặc tự dựng từ mô hình vừa tải lên + tien_do.json nếu mở link gốc không kèm ?share=).
+  app.get('/api/models/:name/state', (req, res) => {
+    const name = safeFileName(req.params.name);
+    const mState = readModelState(name);
+    res.json({ ok: true, state: mState || null });
+  });
+
+  // Kiểm tra nhanh phiên bản đồng bộ giữa Admin & các tài khoản con
+  app.get('/api/workspace/version', (_req, res) => {
+    const ws = readWorkspace();
+    res.json({
+      ok: true,
+      version: Number(ws.version) || 0,
+      updatedAt: ws.updatedAt || null,
+      updatedBy: ws.updatedBy || 'Quản trị viên',
+      action: ws.action || 'init',
+      uploadedName: ws.model?.uploadedName || null,
+      fileName: ws.model?.fileName || null,
+    });
+  });
+
+  app.get('/api/workspace/active', (_req, res) => {
+    const ws = readWorkspace();
+    res.json({ ok: true, workspace: ws, dailyReports: readDailyReports() });
+  });
+
+  app.post('/api/workspace/active', (req, res) => {
+    try {
+      const body = req.body || {};
+      const actor = resolveActorName(req, auth);
+      const patch = {};
+      if (body.model !== undefined) {
+        if (body.model === null) {
+          patch.model = null;
+        } else {
+          const uploadedName = body.model.uploadedName ? safeFileName(body.model.uploadedName) : '';
+          const existsInUpload = uploadedName && fs.existsSync(path.join(UPLOAD_DIR, uploadedName));
+          const existsSample = uploadedName && uploadedName === path.basename(SAMPLE_IFC) && fs.existsSync(SAMPLE_IFC);
+          if (!existsInUpload && !existsSample) {
+            res.status(400).json({ ok: false, error: 'File IFC chưa được lưu trên máy chủ.' });
+            return;
+          }
+          patch.model = {
+            fileName: String(body.model.fileName || uploadedName),
+            uploadedName,
+            size: Number(body.model.size) || 0,
+          };
+        }
+      }
+      if (body.schedule !== undefined) {
+        patch.schedule = body.schedule;
+        if (body.schedule && Array.isArray(body.schedule.tasks) && body.schedule.tasks.length > 0) {
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+          fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(body.schedule, null, 2), 'utf8');
+        }
+      }
+      if (body.scheduleSource !== undefined) patch.scheduleSource = String(body.scheduleSource || '');
+      if (body.scheduleB !== undefined) patch.scheduleB = body.scheduleB;
+      if (body.scheduleBSource !== undefined) patch.scheduleBSource = String(body.scheduleBSource || '');
+      if (body.compareOpen !== undefined) patch.compareOpen = Boolean(body.compareOpen);
+      if (body.unbuiltMode !== undefined) patch.unbuiltMode = String(body.unbuiltMode || 'hide');
+
+      const ws = writeWorkspace(patch, actor, String(body.action || (patch.model ? 'model' : 'schedule')));
+      res.json({ ok: true, workspace: ws });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  // Báo cáo tiến độ thực tế theo ngày so với biểu đồ Gantt kế hoạch
+  app.get('/api/daily-reports', (_req, res) => {
+    res.json({ ok: true, ...readDailyReports() });
+  });
+
+  app.post('/api/daily-reports', (req, res) => {
+    try {
+      const body = req.body || {};
+      const date = String(body.date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        res.status(400).json({ ok: false, error: 'Ngày báo cáo phải có định dạng YYYY-MM-DD.' });
+        return;
+      }
+      const actor = resolveActorName(req, auth);
+      const nowIso = new Date().toISOString();
+      const store = readDailyReports();
+      const prevDay = store.byDate[date] || { date, entries: {}, summaryNote: '' };
+      const nextEntries = { ...(prevDay.entries || {}) };
+      if (body.entries && typeof body.entries === 'object') {
+        for (const [taskId, entry] of Object.entries(body.entries)) {
+          if (!entry || typeof entry !== 'object') continue;
+          const pct = Math.max(0, Math.min(100, Number(entry.actualPct)));
+          const w = Number(entry.actualWorkers);
+          nextEntries[String(taskId)] = {
+            actualPct: Number.isFinite(pct) ? Math.round(pct * 10) / 10 : 0,
+            actualWorkers: Number.isFinite(w) && w >= 0 ? Math.round(w) : 0,
+            note: String(entry.note || '').slice(0, 400),
+            updatedBy: actor,
+            updatedAt: nowIso,
+          };
+        }
+      }
+      const dayRec = {
+        date,
+        summaryNote: body.summaryNote !== undefined ? String(body.summaryNote || '').slice(0, 1000) : prevDay.summaryNote || '',
+        updatedBy: actor,
+        updatedAt: nowIso,
+        entries: nextEntries,
+      };
+      store.version = (Number(store.version) || 1) + 1;
+      store.byDate[date] = dayRec;
+      writeDailyReports(store);
+      const ws = writeWorkspace({}, actor, 'daily');
+      res.json({ ok: true, report: dayRec, allReports: store, workspaceVersion: ws.version });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post('/api/daily-reports/export', (req, res) => {
+    try {
+      const body = req.body || {};
+      const date = String(body.date || todayIso()).slice(0, 10);
+      const fileName = String(body.fileName || 'Du_an_IFC');
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      const summary = body.summary || {};
+
+      const sheetData = [
+        ['BÁO CÁO TIẾN ĐỘ THỰC TẾ THEO NGÀY SO VỚI BIỂU ĐỒ GANTT'],
+        ['Dự án:', fileName, 'Ngày báo cáo:', date, 'Người xuất:', resolveActorName(req, auth)],
+        [
+          'Kế hoạch Gantt (%)',
+          `${Number(summary.planPct || 0).toFixed(1)}%`,
+          'Thực tế (%)',
+          `${Number(summary.actualPct || 0).toFixed(1)}%`,
+          'Chênh lệch (%)',
+          `${Number(summary.variancePct || 0) >= 0 ? '+' : ''}${Number(summary.variancePct || 0).toFixed(1)}%`,
+        ],
+        ['Nhân công KH ngày:', summary.planWorkers || 0, 'Nhân công TT ngày:', summary.actualWorkers || 0, 'Ghi chú chung:', summary.summaryNote || ''],
+        [],
+        ['Mã CT', 'Tên công tác', 'Bắt đầu Gantt', 'Kết thúc Gantt', 'Kế hoạch đến ngày (%)', 'Thực tế (%)', 'Lệch (%)', 'Đánh giá', 'NC Kế hoạch', 'NC Thực tế', 'Ghi chú hiện trường', 'Cập nhật bởi'],
+        ...rows.map((r) => [
+          r.id || '',
+          r.name || '',
+          r.start || '',
+          r.end || '',
+          Number(r.planPct || 0),
+          Number(r.actualPct || 0),
+          Number(r.variancePct || 0),
+          r.statusLabel || '',
+          Number(r.planWorkers || 0),
+          Number(r.actualWorkers || 0),
+          r.note || '',
+          r.updatedBy || '',
+        ]),
+      ];
+
+      const wb = XLSX.utils.book_new();
+      const wsSheet = XLSX.utils.aoa_to_sheet(sheetData);
+      wsSheet['!cols'] = [
+        { wch: 10 },
+        { wch: 34 },
+        { wch: 13 },
+        { wch: 13 },
+        { wch: 18 },
+        { wch: 14 },
+        { wch: 12 },
+        { wch: 16 },
+        { wch: 13 },
+        { wch: 13 },
+        { wch: 30 },
+        { wch: 20 },
+      ];
+      XLSX.utils.book_append_sheet(wb, wsSheet, 'BaoCaoNgayVsGantt');
+      const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="Bao_cao_ngay_${date}.xlsx"`);
+      res.send(buf);
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  // Lấy phiên đồng bộ mới nhất: ưu tiên active_workspace.json (file Admin/nhóm đang mở) trước các bản chụp cũ.
   app.get('/api/share/latest', (_req, res) => {
     try {
+      const ws = readWorkspace();
+      const wsUp = ws?.model?.uploadedName ? safeFileName(ws.model.uploadedName) : '';
+      const wsExists =
+        wsUp &&
+        (fs.existsSync(path.join(UPLOAD_DIR, wsUp)) ||
+          (wsUp === path.basename(SAMPLE_IFC) && fs.existsSync(SAMPLE_IFC)));
+      if (wsExists) {
+        const fileOnDisk = fs.existsSync(path.join(UPLOAD_DIR, wsUp)) ? path.join(UPLOAD_DIR, wsUp) : SAMPLE_IFC;
+        const st = fs.statSync(fileOnDisk);
+        let schedA = ws.schedule || null;
+        if (!schedA && fs.existsSync(SCHEDULE_FILE)) {
+          try {
+            schedA = JSON.parse(fs.readFileSync(SCHEDULE_FILE, 'utf8'));
+          } catch {}
+        }
+        res.json({
+          ok: true,
+          id: 'workspace',
+          workspaceVersion: Number(ws.version) || 1,
+          createdAt: ws.updatedAt || new Date(st.mtimeMs).toISOString(),
+          updatedBy: ws.updatedBy || 'Quản trị viên',
+          title: ws.model.fileName || wsUp,
+          payload: {
+            format: 'ifc-bimsession',
+            version: 1,
+            savedAt: ws.updatedAt || new Date().toISOString(),
+            settings: {
+              unbuiltMode: ws.unbuiltMode || 'hide',
+              simDay: 0,
+              compareOpen: Boolean(ws.compareOpen),
+            },
+            schedules: {
+              a: schedA,
+              b: ws.scheduleB || null,
+              aSource: ws.scheduleSource || (schedA ? 'Tiến độ đồng bộ nhóm' : ''),
+              bSource: ws.scheduleBSource || '',
+            },
+            model: {
+              fileName: ws.model.fileName || wsUp,
+              uploadedName: wsUp,
+              size: ws.model.size || st.size,
+              included: false,
+              omitted: false,
+              reason: 'stored',
+              bytes: null,
+            },
+          },
+        });
+        return;
+      }
+
       const shareFiles = fs
         .readdirSync(SHARE_DIR)
         .filter((f) => f.endsWith('.json'))
@@ -871,6 +1257,12 @@ export function createApp(options = {}) {
         quantities: data.quantities,
         ...(slim ? {} : { elementEstimates: data.elementEstimates }),
         boq: data.boq,
+        unitBreakdowns: data.unitBreakdowns,
+        qtoByType: data.qtoByType,
+        elementQtoDetails: data.elementQtoDetails,
+        summary206: data.summary206,
+        hasRealRebar: data.hasRealRebar,
+        realRebarCount: data.realRebarCount,
         total: data.total,
         currency: data.rates.don_vi_tien || 'VNĐ',
       });
@@ -879,12 +1271,96 @@ export function createApp(options = {}) {
     }
   });
 
+  // API Quản lý Định mức (TT 12/2021 & 09/2024), Bảng giá Sở Xây dựng (prices.json) & Cấu hình NĐ 206/2026
+  app.get('/api/estimation/state', (_req, res) => {
+    res.json({
+      ok: true,
+      norms: loadNorms(),
+      prices: loadPrices(),
+      config: loadEstimateConfig(),
+    });
+  });
+
+  app.put('/api/estimation/config', (req, res) => {
+    try {
+      const next = saveEstimateConfig(req.body || {});
+      res.json({ ok: true, config: next });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.put('/api/estimation/norms/mapping', (req, res) => {
+    try {
+      const cur = loadNorms();
+      cur.ifcMapping = { ...cur.ifcMapping, ...(req.body?.ifcMapping || {}) };
+      saveNorms(cur);
+      res.json({ ok: true, norms: cur });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.put('/api/estimation/prices', (req, res) => {
+    try {
+      const cur = loadPrices();
+      const body = req.body || {};
+      if (body.activeRegion && cur.regions?.[body.activeRegion]) {
+        cur.activeRegion = body.activeRegion;
+      }
+      if (typeof body.announcementRef === 'string') {
+        cur.announcementRef = body.announcementRef.trim();
+      }
+      if (Array.isArray(body.items)) {
+        cur.items = body.items.map((it) => ({
+          id: String(it.id || '').trim(),
+          type: ['VL', 'NC', 'M'].includes(String(it.type || '').toUpperCase()) ? String(it.type).toUpperCase() : 'VL',
+          name: String(it.name || '').trim(),
+          unit: String(it.unit || '').trim() || 'đv',
+          price: Math.max(0, Number(it.price) || 0),
+        })).filter((it) => it.id && it.name);
+      }
+      savePrices(cur);
+      res.json({ ok: true, prices: cur });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error.message });
+    }
+  });
+
+  const priceUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+  app.post('/api/estimation/prices/import', priceUpload.single('file'), (req, res) => {
+    try {
+      if (!req.file?.buffer) throw new Error('Chưa chọn file Excel hoặc CSV bảng giá.');
+      const cur = loadPrices();
+      const result = importPricesFromBuffer(req.file.buffer, cur);
+      savePrices(result.prices);
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      res.status(400).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.get('/api/estimation/prices/template', (_req, res) => {
+    const prices = loadPrices();
+    const lines = ['\ufeffMã,Loại,Tên vật tư / Nhân công / Ca máy,Đơn vị,Đơn giá'];
+    for (const it of prices.items || []) {
+      lines.push(`${it.id},${it.type},"${String(it.name || '').replace(/"/g, '""')}",${it.unit},${it.price}`);
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="mau-bang-gia-sxd.csv"');
+    res.send(lines.join('\n'));
+  });
+
   app.post('/api/cashflow', (req, res) => {
     try {
       const body = req.body || {};
       const rates = loadRates();
       const data = computeReportData(body, rates, { includeEstimates: true });
-      const costById = new Map(data.elementEstimates.map((e) => [Number(e.expressID), e.cost]));
+      const costById = new Map(
+        data.elementQtoDetails?.length
+          ? data.elementQtoDetails.map((e) => [Number(e.expressID), e.totalCost])
+          : data.elementEstimates.map((e) => [Number(e.expressID), e.cost])
+      );
       const scheduleA = body.schedule?.tasks?.length ? body.schedule : null;
       const scheduleB = body.scheduleB?.tasks?.length ? body.scheduleB : null;
       const range = combinedScheduleRange([scheduleA, scheduleB]);
@@ -1082,7 +1558,18 @@ export function createApp(options = {}) {
       }
       fs.mkdirSync(DATA_DIR, { recursive: true });
       fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(schedule, null, 2), 'utf8');
-      res.json({ ok: true, file: 'tien_do.json', taskCount: schedule.tasks.length });
+      const actor = resolveActorName(req, auth);
+      const ws = writeWorkspace(
+        {
+          schedule,
+          scheduleSource: schedule.fileName
+            ? `Nguồn: ${schedule.fileName} · ${schedule.tasks.length} công tác`
+            : `Tiến độ đồng bộ (${schedule.tasks.length} công tác)`,
+        },
+        actor,
+        'schedule'
+      );
+      res.json({ ok: true, file: 'tien_do.json', taskCount: schedule.tasks.length, workspaceVersion: ws.version });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }
@@ -1097,12 +1584,22 @@ export function createApp(options = {}) {
         return;
       }
       const schedule = buildAutoSchedule(elements, body.options || {});
-      const save = body.save !== false;
+      const save = body.save !== false && body.options?.save !== false;
+      let wsVersion = null;
       if (save) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
         fs.writeFileSync(SCHEDULE_FILE, JSON.stringify(schedule, null, 2), 'utf8');
+        const ws = writeWorkspace(
+          {
+            schedule,
+            scheduleSource: `Nguồn: tự động từ mô hình · ${schedule.tasks.length} công tác`,
+          },
+          resolveActorName(req, auth),
+          'schedule'
+        );
+        wsVersion = ws.version;
       }
-      res.json({ ...schedule, saved: save, ...(save ? { savedTo: SCHEDULE_FILE } : {}) });
+      res.json({ ...schedule, saved: save, ...(save ? { savedTo: SCHEDULE_FILE, workspaceVersion: wsVersion } : {}) });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }
@@ -1122,7 +1619,7 @@ export function createApp(options = {}) {
   });
 
   app.post('/api/schedule/import', (req, res) => {
-    scheduleImportUpload.single('file')(req, res, (error) => {
+    scheduleImportUpload.single('file')(req, res, async (error) => {
       if (error) {
         res.status(400).json({ ok: false, error: error.message });
         return;
@@ -1135,7 +1632,7 @@ export function createApp(options = {}) {
         let elements = [];
         if (req.body?.elements) elements = JSON.parse(req.body.elements);
         if (!Array.isArray(elements)) throw new Error('Dữ liệu cấu kiện không hợp lệ.');
-        const result = buildImportedSchedule(req.file.buffer, req.file.originalname, elements);
+        const result = await buildImportedSchedule(req.file.buffer, req.file.originalname, elements);
         res.json({ ok: true, schedule: result.schedule, mapping: result.mapping });
       } catch (err) {
         res.status(400).json({ ok: false, error: err.message });

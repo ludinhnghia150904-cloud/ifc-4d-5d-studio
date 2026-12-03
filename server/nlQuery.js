@@ -29,7 +29,7 @@ const CLASS_ALIASES = [
   { types: ['IFCPLATE'], label: 'Bản mã/Tấm (IfcPlate)', patterns: ['ban ma', 'ifcplate', 'plate'] },
   { types: ['IFCBUILDINGELEMENTPROXY'], label: 'Cấu kiện phụ (Proxy)', patterns: ['proxy', 'ifcbuildingelementproxy'] },
   {
-    types: ['IFCCOLUMN', 'IFCBEAM', 'IFCSLAB', 'IFCFOOTING', 'IFCROOF', 'IFCMEMBER', 'IFCPLATE'],
+    types: ['IFCCOLUMN', 'IFCBEAM', 'IFCSLAB', 'IFCFOOTING', 'IFCSTAIR', 'IFCSTAIRFLIGHT', 'IFCMEMBER', 'IFCPLATE'],
     label: 'Kết cấu bê tông (BTCT)',
     patterns: ['be tong', 'btct', 'concrete', 'ket cau', 'structural'],
   },
@@ -268,8 +268,13 @@ export function runNaturalLanguageQuery(queryText, elements = [], options = {}) 
     const storeySet = storeys.length > 0 ? new Set(storeys) : null;
     const normTextTerm = textTerm ? normalizeText(textTerm) : '';
 
+    const isConcreteQuery = classLabels.includes('Kết cấu bê tông (BTCT)');
     matched = allElements.filter((el) => {
       if (typeSet && !typeSet.has(el.ifcType)) return false;
+      if (isConcreteQuery && el.ifcType === 'IFCSLAB') {
+        const sp = `${el.type || ''} ${el.name || ''}`;
+        if (/MAI[-_ ]?GACH|BASIC\s*ROOF|NGOI/i.test(sp) && !/BTCT|BE\s*TONG/i.test(sp)) return false;
+      }
       if (storeySet && !storeySet.has(el.storey)) return false;
       for (const f of numericFilters) {
         const val = Number(el[f.field]) || 0;

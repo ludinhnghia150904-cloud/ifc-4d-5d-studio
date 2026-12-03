@@ -4,6 +4,9 @@ bim tc/output/
 bim tc/uploads/
 bim tc/data/shares/
 bim tc/data/users.json
+bim tc/data/active_workspace.json
+bim tc/data/daily_reports.json
+bim tc/data/model_states/
 bim tc/data/bcf_topics.json
 bim tc/data/bcf_snapshots/
 bim tc/data/phuong_phap/

@@ -1,0 +1,43 @@
+{
+  "activeRegion": "HCM_KV1",
+  "announcementRef": "Công bố giá VLXD Sở Xây dựng TP.HCM (tham chiếu)",
+  "regions": {
+    "HCM_KV1": { "name": "TP. Hồ Chí Minh (Khu vực I)", "multiplier": { "vl": 1.0, "nc": 1.0, "m": 1.0 } },
+    "HN_V1": { "name": "Hà Nội (Vùng I)", "multiplier": { "vl": 0.98, "nc": 1.0, "m": 0.99 } },
+    "DN": { "name": "Đà Nẵng", "multiplier": { "vl": 0.95, "nc": 0.92, "m": 0.94 } },
+    "BD": { "name": "Bình Dương / Đồng Nai", "multiplier": { "vl": 0.97, "nc": 0.96, "m": 0.97 } },
+    "CT": { "name": "Cần Thơ / ĐBSCL", "multiplier": { "vl": 0.96, "nc": 0.88, "m": 0.92 } },
+    "CUSTOM": { "name": "Tùy chỉnh địa phương (theo bảng giá nhập)", "multiplier": { "vl": 1.0, "nc": 1.0, "m": 1.0 } }
+  },
+  "items": [
+    { "id": "VL_XIMANG", "type": "VL", "name": "Xi măng PC40", "unit": "kg", "price": 1750 },
+    { "id": "VL_CAT_VANG", "type": "VL", "name": "Cát vàng xây dựng", "unit": "m³", "price": 460000 },
+    { "id": "VL_CAT_XAY", "type": "VL", "name": "Cát mịn xây trát", "unit": "m³", "price": 320000 },
+    { "id": "VL_DA_1X2", "type": "VL", "name": "Đá 1x2", "unit": "m³", "price": 420000 },
+    { "id": "VL_NUOC", "type": "VL", "name": "Nước thi công", "unit": "lít", "price": 18 },
+    { "id": "VL_THEP_XD", "type": "VL", "name": "Thép xây dựng (D6–D28)", "unit": "kg", "price": 17500 },
+    { "id": "VL_DINH_DAY", "type": "VL", "name": "Đinh, dây thép buộc, phụ kiện", "unit": "kg", "price": 26000 },
+    { "id": "VL_VAN_KHUON", "type": "VL", "name": "Ván khuôn gỗ / ván phủ phim (hao phí)", "unit": "m²", "price": 285000 },
+    { "id": "VL_GACH_ONG", "type": "VL", "name": "Gạch xây 8x8x18", "unit": "viên", "price": 1450 },
+    { "id": "VL_SON_NUOC", "type": "VL", "name": "Sơn nước nội/ngoại thất", "unit": "lít", "price": 115000 },
+    { "id": "VL_BOT_BA", "type": "VL", "name": "Bột bả mastic", "unit": "kg", "price": 14500 },
+    { "id": "VL_GACH_LAT", "type": "VL", "name": "Gạch lát nền ceramic 600x600", "unit": "m²", "price": 210000 },
+    { "id": "VL_NGOI", "type": "VL", "name": "Ngói lợp đất nung (13 viên/m²)", "unit": "viên", "price": 16500 },
+    { "id": "VL_CUA_M2", "type": "VL", "name": "Cửa nhôm kính / sắt hoàn thiện", "unit": "m²", "price": 1850000 },
+    { "id": "VL_CUA_BO", "type": "VL", "name": "Bộ cửa hoàn thiện + phụ kiện", "unit": "bộ", "price": 3200000 },
+    { "id": "NC_BAC30", "type": "NC", "name": "Nhân công bậc 3,0/7", "unit": "công", "price": 310000 },
+    { "id": "NC_BAC35", "type": "NC", "name": "Nhân công bậc 3,5/7", "unit": "công", "price": 345000 },
+    { "id": "NC_BAC40", "type": "NC", "name": "Nhân công bậc 4,0/7", "unit": "công", "price": 380000 },
+    { "id": "M_DAO_04", "type": "M", "name": "Máy đào 0,4 m³", "unit": "ca", "price": 2450000 },
+    { "id": "M_TRON_250", "type": "M", "name": "Máy trộn bê tông 250L", "unit": "ca", "price": 460000 },
+    { "id": "M_TRON_VUA", "type": "M", "name": "Máy trộn vữa 150L", "unit": "ca", "price": 380000 },
+    { "id": "M_DAM_DUI", "type": "M", "name": "Máy đầm dùi 1,5kW", "unit": "ca", "price": 320000 },
+    { "id": "M_DAM_BAN", "type": "M", "name": "Máy đầm bàn 1kW", "unit": "ca", "price": 310000 },
+    { "id": "M_VAN_THANG", "type": "M", "name": "Vận thăng lồng 0,8 tấn", "unit": "ca", "price": 1150000 },
+    { "id": "M_CUA_GO", "type": "M", "name": "Máy cưa đĩa cầm tay", "unit": "ca", "price": 240000 },
+    { "id": "M_CAT_THEP", "type": "M", "name": "Máy cắt uốn thép 5kW", "unit": "ca", "qty": 1, "price": 490000 },
+    { "id": "M_HAN_23", "type": "M", "name": "Máy hàn 23kW", "unit": "ca", "price": 430000 },
+    { "id": "M_CAT_GACH", "type": "M", "name": "Máy cắt gạch cầm tay", "unit": "ca", "price": 210000 },
+    { "id": "M_KHOAN", "type": "M", "name": "Máy khoan, vít cầm tay", "unit": "ca", "price": 195000 }
+  ]
+}

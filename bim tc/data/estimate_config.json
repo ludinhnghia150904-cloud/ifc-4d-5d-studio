@@ -1,0 +1,36 @@
+{
+  "legalBasis": "Nghị định 206/2026/NĐ-CP & Thông tư 36/2026/TT-BXD",
+  "projectType": "dan_dung",
+  "vatRate": 8,
+  "indirectRates": {
+    "dan_dung": { "label": "Công trình Dân dụng", "cpc": 7.3, "nt": 1.1, "kxd": 2.0, "tl": 5.5 },
+    "cong_nghiep": { "label": "Công trình Công nghiệp", "cpc": 6.2, "nt": 1.1, "kxd": 2.0, "tl": 6.0 },
+    "giao_thong": { "label": "Công trình Giao thông", "cpc": 5.8, "nt": 2.2, "kxd": 2.0, "tl": 6.0 },
+    "ha_tang": { "label": "Hạ tầng kỹ thuật", "cpc": 5.2, "nt": 1.1, "kxd": 2.0, "tl": 5.5 },
+    "nong_nghiep": { "label": "Nông nghiệp & PTNT", "cpc": 5.5, "nt": 1.3, "kxd": 2.0, "tl": 5.5 }
+  },
+  "customRates": null,
+  "qtoFactors": {
+    "steelRatio": {
+      "IFCCOLUMN": 180,
+      "IFCBEAM": 200,
+      "IFCSLAB": 120,
+      "IFCFOOTING": 100,
+      "IFCSTAIR": 130,
+      "IFCROOF": 80,
+      "IFCWALL": 25
+    },
+    "formworkRatio": {
+      "IFCCOLUMN": 0.82,
+      "IFCBEAM": 0.82,
+      "IFCSLAB": 0.52,
+      "IFCFOOTING": 0.45,
+      "IFCSTAIR": 0.82,
+      "IFCROOF": 0.52
+    },
+    "earthworkFactor": 1.35,
+    "plasterFactor": 0.9,
+    "paintFactor": 0.9,
+    "tileFactor": 0.45
+  }
+}

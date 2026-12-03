@@ -54,7 +54,7 @@ export function removeMethod(storedFile, file = METHODS_FILE, dir = METHODS_DIR)
 }
 
 /** Tìm và giải nén một entry trong file ZIP (dùng cho .docx). */
-export function extractZipEntry(buffer, entryName) {
+export function extractZipEntry(buffer, entryName, maxOutputLength = 32 * 1024 * 1024) {
   const EOCD = 0x06054b50;
   let eocd = -1;
   const min = Math.max(0, buffer.length - 65557);
@@ -85,7 +85,7 @@ export function extractZipEntry(buffer, entryName) {
       const dataStart = localOffset + 30 + localNameLength + localExtraLength;
       const data = buffer.subarray(dataStart, dataStart + compressedSize);
       if (method === 0) return Buffer.from(data);
-      if (method === 8) return zlib.inflateRawSync(data, { maxOutputLength: 1_000_000 });
+      if (method === 8) return zlib.inflateRawSync(data, { maxOutputLength });
       return null;
     }
     offset += 46 + nameLength + extraLength + commentLength;

@@ -65,6 +65,10 @@ export function computeQuantities(elements, opts = {}) {
   let doorWindowCount = 0;
   let openingVoidCount = 0;
 
+  const hasRealRebar = (Array.isArray(elements) ? elements : []).some(
+    (e) => e.ifcType === 'IFCREINFORCINGBAR' || e.ifcType === 'IFCREINFORCINGMESH'
+  );
+
   for (const el of elements) {
     const tp = el.ifcType || 'IFCUNKNOWN';
     if (tp === 'IFCOPENINGELEMENT') {
@@ -77,8 +81,8 @@ export function computeQuantities(elements, opts = {}) {
 
     const volume = vRes.val;
     const area = aRes.val;
-    const ratio = steelRatio[tp] ?? 0;
-    const steelKg = volume * ratio;
+    const isRebarEl = tp === 'IFCREINFORCINGBAR' || tp === 'IFCREINFORCINGMESH';
+    const steelKg = isRebarEl ? volume * 7850 : hasRealRebar ? 0 : volume * (steelRatio[tp] ?? 0);
 
     let row = byTypeMap.get(tp);
     if (!row) {
@@ -173,6 +177,10 @@ export function buildElementEstimates(elements, rateTable = [], steelRatio = {})
     (el) => el.ifcType === 'IFCDOOR' || el.ifcType === 'IFCWINDOW'
   );
 
+  const hasRealRebar = (Array.isArray(elements) ? elements : []).some(
+    (el) => el.ifcType === 'IFCREINFORCINGBAR' || el.ifcType === 'IFCREINFORCINGMESH'
+  );
+
   const filteredElements = (Array.isArray(elements) ? elements : []).filter(
     (el) => !(hasRealDoorWin && el.ifcType === 'IFCOPENINGELEMENT')
   );
@@ -183,12 +191,21 @@ export function buildElementEstimates(elements, rateTable = [], steelRatio = {})
     const def = WORK_BY_KIND[kind];
     const volume = resolveVolume(el).val;
     const area = resolveArea(el).val;
+    const isRebarEl = tp === 'IFCREINFORCINGBAR' || tp === 'IFCREINFORCINGMESH';
 
-    let quantity = def ? (def.metric === 'count' ? 1 : def.metric === 'area' ? area : volume) : volume;
+    let quantity = isRebarEl
+      ? volume * 7850
+      : def
+      ? def.metric === 'count'
+        ? 1
+        : def.metric === 'area'
+        ? area
+        : volume
+      : volume;
     if (tp === 'IFCOPENINGELEMENT' && hasRealDoorWin) quantity = 0;
 
-    const steelKg = volume * (ratios[tp] ?? 0);
-    const unitPrice = def ? prices.get(def.work) || 0 : 0;
+    const steelKg = isRebarEl ? volume * 7850 : hasRealRebar ? 0 : volume * (ratios[tp] ?? 0);
+    const unitPrice = isRebarEl ? 0 : def ? prices.get(def.work) || 0 : 0;
     const workCost = quantity * unitPrice;
     const steelCost = steelKg * steelPrice;
 
@@ -209,11 +226,11 @@ export function buildElementEstimates(elements, rateTable = [], steelRatio = {})
       storey: el.storey || '',
       volume,
       area,
-      work: def ? def.work : 'Khac',
-      unit: def ? def.unit : 'm³',
+      work: isRebarEl ? 'Thep' : def ? def.work : 'Khac',
+      unit: isRebarEl ? 'kg' : def ? def.unit : 'm³',
       quantity,
       steelKg,
-      unitPrice,
+      unitPrice: isRebarEl ? steelPrice : unitPrice,
       workCost: workCost + auxCost,
       steelCost,
       cost: workCost + auxCost + steelCost,
